@@ -38,7 +38,7 @@ public partial class ArenaGame
     void AcceptRemoteInput(int slot, ArenaInput input, double arrived, double now)
     {
         ExpireRemoteInput(slot, now);
-        if (state.holding || state.lives[slot] <= 0 || input.restartId != state.restartId ||
+        if (state.holding || (state.arenaId==RainId && Time.time < downUntil[slot]) || state.lives[slot] <= 0 || input.restartId != state.restartId ||
             now - arrived >= InputTimeout ||
             (input.inputGeneration != 0 && input.inputGeneration != state.inputGeneration[slot])) return;
         var previous = inputs[slot];
@@ -160,7 +160,7 @@ public partial class ArenaGame
 
     bool ValidSnapshot(ArenaState s)
     {
-        if (s == null || s.kind != "state-beach-v1" || s.you < 0 || s.you > 3 ||
+        if (s == null || s.arenaId < 0 || s.arenaId > RainId || s.kind != "state-beach-v1" || s.you < 0 || s.you > 3 ||
             !Four(s.positions) || !Four(s.angles) || !Four(s.slidePose) ||
             !Four(s.fallProgress) || !Four(s.kicking) || !Four(s.present) ||
             !Four(s.names) || !Four(s.kits) || !Four(s.characters) ||

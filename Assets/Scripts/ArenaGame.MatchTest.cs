@@ -44,7 +44,7 @@ public partial class ArenaGame
         bool server = args[index] == "host";
         matchTestActive = true;
         selectedCharacter = 10;
-        selectedArena = 1;
+        selectedArena = Array.IndexOf(args,"-rain")>=0 ? RainId : 1;
         if (server) hostAddress = "127.0.0.1";
         else joinCode = args[index];
         Open(server);
@@ -52,12 +52,12 @@ public partial class ArenaGame
         float deadline = Time.realtimeSinceStartup + 85f;
         bool sawMovement = false, sawJump = false, sawSlide = false, sawCharge = false;
         bool sawGoal = false, uniqueKits = false, setShotFixture = false, sawFlight = false, sawKick = false;
-        bool placedDefender = false;
+        bool placedDefender = false, sharedSlip=false, skidFixture=false;
         float goalTime = -1;
         while (Time.realtimeSinceStartup < deadline) {
             yield return null;
             if (menu) {
-                if (!server && status.Contains("Mac iptal edildi") && sawGoal && sawMovement && sawJump && sawSlide && sawCharge && uniqueKits && sawFlight && sawKick && CheckMatchAudio()) {
+                if (!server && status.Contains("Mac iptal edildi") && sawGoal && sawMovement && sawJump && sawSlide && sawCharge && uniqueKits && sawFlight && sawKick && CheckMatchAudio(sharedSlip)) {
                     Debug.Log("MATCH_PLAYER_PASS client motion, actions, shared airborne shot, identical characters, goal restart and host exit");
                     Application.Quit(0);
                 } else {
@@ -107,8 +107,15 @@ public partial class ArenaGame
                 sawGoal |= cornersReset && Vector3.Distance(ball.position, GoalRestart(0)) < .08f;
                 if (goalTime < 0) goalTime = Time.time;
             }
+            if (selectedArena==RainId && goalTime>=0 && !state.holding) {
+                if(server && !skidFixture && Time.time-goalTime>1.65f) {
+                    RainTestTurn(3);
+                    skidFixture=true;
+                }
+                sharedSlip |= RenderFallProgress(3)>.12f && state.arenaId==RainId && shownArena==RainId;
+            }
             if (server && goalTime >= 0 && Time.time - goalTime > 2.5f) {
-                bool passed = uniqueKits && sawMovement && sawJump && sawSlide && sawCharge && sawGoal && sawKick && sawFlight && CheckMatchAudio();
+                bool passed = uniqueKits && sawMovement && sawJump && sawSlide && sawCharge && sawGoal && sawKick && sawFlight && CheckMatchAudio(sharedSlip);
                 Close();
                 if (passed) Debug.Log("MATCH_PLAYER_PASS host received three player inputs, applied client lofted shot and scored on goal trigger");
                 else Debug.LogError("MATCH_PLAYER_FAIL host checks " + sawMovement + "/" + sawJump + "/" + sawSlide + "/" + sawCharge + "/" + sawGoal + "/" + uniqueKits + "/" + sawKick + "/" + sawFlight);
@@ -120,14 +127,16 @@ public partial class ArenaGame
         Application.Quit(1);
     }
 
-    bool CheckMatchAudio()
+    bool CheckMatchAudio(bool sharedSlip)
     {
         int goals = sounds.PlayCount(MatchSound.Goal), hurts = sounds.PlayCount(MatchSound.Hurt);
         int kicks = sounds.PlayCount(MatchSound.Kick), hits = sounds.PlayCount(MatchSound.Tackle);
-        int nets = sounds.PlayCount(MatchSound.Net), slides = sounds.PlayCount(MatchSound.SlideSand);
+        bool wet=selectedArena==RainId;
+        int nets = sounds.PlayCount(MatchSound.Net), slides = sounds.PlayCount(wet?MatchSound.SlideHard:MatchSound.SlideSand);
+        if(wet)Debug.Log($"RAIN_MATCH slip={sharedSlip}");
         Debug.Log($"MATCH_AUDIO scorer={sounds.LastScorer} victim={sounds.LastVictim} goals={goals} cries={hurts} kicks={kicks} impacts={hits} nets={nets} slides={slides}");
-        return sounds.LastScorer == 2 && sounds.LastVictim == 3 && goals == 1 && hurts == 1 &&
-            kicks == 1 && hits == 1 && nets == 1 && slides == 1;
+        return sounds.LastScorer == 2 && sounds.LastVictim == 3 && goals == 1 && hurts == (wet?2:1) && (!wet||sharedSlip) &&
+            kicks == 1 && hits == 1 && nets == 1 && slides == (wet?2:1);
     }
 }
 #endif

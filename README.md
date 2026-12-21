@@ -18,6 +18,20 @@ WASD ile hareket edin, fareyle yön verin. Sol tuşu basılı tutup bırakarak �
 - **Mahalle** sert zeminli ilk sahadır.
 - **Sahil / Kum** yavaş yuvarlanan topu ve sahaya sıçrayan dalgalarıyla kumda oynanır.
 
+### Rıhtım / Yağmur
+
+![Rıhtım / Yağmur](docs/previews/Rihtim-Genel.png)
+
+Saha seçiminden **RIHTIM / YAĞMUR** seçip üç botla antrenman yapabilir veya dört kişilik lobi açabilirsiniz. Tüm oyuncular aynı sürümü kullanmalı. Maçın kurucusu sahayı seçer ve kayma kararlarını kendi bilgisayarında hesaplar.
+
+Islak zemin fren mesafesini uzatır. Top normal zeminden daha az seker ve su birikintilerinde yavaşlar. Hızlı koşarken birikintiye girmek veya sert dönüş yapmak düşmeye neden olabilir. Birikintide tam hızla ters yöne dönmek kaymayı denemenin en kolay yoludur. Kayma can kaybettirmez ve sekiz saniye boyunca tekrarlanmaz. Bütün karakterler ve botlar aynı kurallara tabidir.
+
+Saha, tribün ve hava efektleri çalışma sırasında `ArenaRain` dosyalarından oluşturulur. `ArenaRain.WaterAt` hem zemin kaplaması hem oyun fiziği için su birikintilerinin konumunu belirler. Oyuncu hareketini `ArenaGame.Rain.cs`, topun sürtünme ve sekmesini `ArenaGame.Movement.cs` yönetir.
+
+Windows test sürümünde `-batchmode -nographics -arenaSmoke -rain` ile saha testini çalıştırabilirsiniz. Dört oyunculu yerel bağlantı testi için önce `-arenaMatchTest host -rain`, ardından üç ayrı oyun örneğinde `-arenaMatchTest <oda-kodu> -rain` kullanın. Kod ilk örneğin günlüğündeki `MATCH_TEST_INVITE` satırında yer alır. Her örnek için ayrı bir `-logFile` seçin.
+
+[Kayma animasyonu](docs/previews/Rihtim-Kayma.png) · [Tribünden görünüm](docs/previews/Rihtim-Tribun.png)
+
 ## Karakterler ve testler
 
 15 futbolcu ortak fizik ve hareket kurallarını kullanır. Aynı karakteri seçen oyuncular farklı renklerde forma giyer. Ses ve açılış dosyaları `Assets/StreamingAssets` altındadır.

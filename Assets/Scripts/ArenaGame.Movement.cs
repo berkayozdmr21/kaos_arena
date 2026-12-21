@@ -13,7 +13,7 @@ public partial class ArenaGame
     readonly Vector3[] stepVelocity = new Vector3[4];
     readonly bool[] usedSlideTouch = new bool[4], usedHeader = new bool[4];
     MeshCollider pitchSurface;
-    PhysicMaterial courtContact, sandContact;
+    PhysicMaterial courtContact, sandContact, wetContact;
     int contactSurface = -1;
     float dribbleCooldown;
 
@@ -39,12 +39,16 @@ public partial class ArenaGame
                 bounciness = .58f, bounceCombine = PhysicMaterialCombine.Minimum,
                 dynamicFriction = .44f, staticFriction = .55f
             };
+            wetContact = new PhysicMaterial("Wet court") {
+                bounciness = .46f, bounceCombine = PhysicMaterialCombine.Minimum,
+                dynamicFriction = .21f, staticFriction = .27f
+            };
             sandContact = new PhysicMaterial("Packed sand") {
                 bounciness = .30f, bounceCombine = PhysicMaterialCombine.Minimum,
                 dynamicFriction = .68f, staticFriction = .72f
             };
         }
-        pitchSurface.sharedMaterial = arena == 1 ? sandContact : courtContact;
+        pitchSurface.sharedMaterial = arena == RainId ? wetContact : arena == 1 ? sandContact : courtContact;
         contactSurface = arena;
     }
 
@@ -118,7 +122,12 @@ public partial class ArenaGame
         }
         else
         {
-            groundVelocity[slot] = NextRunVelocity(groundVelocity[slot], wish * RunSpeed, grounded, dt);
+            float tractionStep=dt;
+            if (state.arenaId==RainId && grounded && vertical[slot]<=0) {
+                if(WetFooting(slot,input,wish,dt))return;
+                tractionStep *= inWater[slot] ? .61f : .77f;
+            }
+            groundVelocity[slot] = NextRunVelocity(groundVelocity[slot], wish * RunSpeed, grounded, tractionStep);
         }
 
         if (grounded && !sliding && vertical[slot] <= 0 && !input.shot && !ball.isKinematic)
@@ -273,7 +282,8 @@ public partial class ArenaGame
                 ball.Sleep();
                 return;
             }
-            float resistance = state.arenaId == 1 ? 1.55f : .85f;
+            float resistance = state.arenaId == RainId ? (ArenaRain.WaterAt(ball.position) ? 2.2f : .60f)
+                : state.arenaId == 1 ? 1.55f : .85f;
             Vector3 planar = Vector3.ProjectOnPlane(velocity, Vector3.up);
             var rollingVelocity = Vector3.MoveTowards(planar, Vector3.zero, resistance * dt);
             velocity += rollingVelocity - planar;
@@ -456,6 +466,10 @@ public partial class ArenaGame
             Physics.simulationMode = SimulationMode.Script;
             float court = MeasureBounce(0);
             float sand = MeasureBounce(1);
+            if(state.arenaId==RainId) {
+                float wet=MeasureBounce(RainId);
+                Require(wet>sand+.06f && wet<court-.06f,"Wet ground restitution lies between hard court and packed sand");
+            }
             Require(court > sand + .20f && sand > BallRadius + .06f,
                 "The same falling ball rebounds lower on packed sand than on the hard court");
         }
