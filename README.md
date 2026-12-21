@@ -1,60 +1,32 @@
 # Kaos Arena
 
-Dört oyunculu, dört köşe kaleli Unity futbol prototipi. Üç gol yiyen oyuncu elenir; son kalan kazanır. Bir oyuncunun bilgisayarı host olarak çalışır.
+Dört kaleli futbol oyunu. Her oyuncu kendi kalesini korur. Üç gol yiyen elenir ve son kalan kazanır. Maçı lobi kurucusunun bilgisayarı yönetir. Kurucu ayrıldığında maç sona erer.
 
-## Güncel kaynak: v0.3
+## Oyunu açma
 
-- Mahalle sahası, geniş ve derin fileli dört kale, renkli temel karakterler.
-- Hareket, zıplama/kafa vuruşu, kayma ve kayarak rakibi düşürme.
-- Sol tık basılı tutuldukça artan şut gücü; şut hazırlanırken fareyi aşağı çekerek yükseliş ayarı. Görsel güç barı kaldırıldı.
-- Normal golde herkes köşesine döner, top gol yiyenden başlar. Başlangıçta ve elemede top merkezden bırakılır.
-- Host otoriteli maç, üç istemci bağlantısı, hazır olma ekranı, botlu antrenman ve izleyici modu.
+1. Bu dalın kök klasörünü Unity **2022.3.21f1** ile açın.
+2. Editörde `Assets/Scenes/Arena.unity` sahnesini açıp Play'e basın. Saha ve karakterler oyun başlarken oluşturulur.
+3. Windows sürümü için **Kaos Arena → Build Windows Test** komutunu çalıştırın. Dağıtım için `Build` klasörünün tamamını paylaşın. Aynı maça katılan herkes aynı sürümü kullanmalı.
 
-## Açma ve Windows derlemesi
+**Antrenman • 3 Bot** ile tek başınıza oynayabilirsiniz. Dört kişilik maç için sahayı seçip **Lobi Oluştur** ile oda açın. Kodu diğer üç oyuncuya gönderin. Herkes karakterini seçip **Hazırım** düğmesine bastığında kurucu maçı başlatır. Farklı ağlardan katılım için kurucunun bilgisayarına doğrudan erişim veya ortak bir sanal ağ gerekir.
 
-Unity **2022.3.21f1** ile repo kökünü açın. Menüden **Kaos Arena → Build Windows Test** seçin. Bu işlem sahneyi oluşturur ve `Build/KaosArena.exe` üretir. Saha ve karakterler oyun çalışırken kodla oluşturulur. Grafik altyapısı Built-in Render Pipeline'dır.
+**Kontroller**
+WASD ile hareket edin, fareyle yön verin. Sol tuşu basılı tutup bırakarak şut çekin. Şutu hazırlarken fareyi aşağı çekerek topu kaldırabilirsiniz. Sağ tuş kayarak müdahale, boşluk zıplama, Tab izleyici kamerası ve Esc menü içindir. F11 veya Alt + Enter ile tam ekranı değiştirebilirsiniz.
 
-Dağıtım için yalnızca EXE'yi değil, `Build` klasörünün tamamını gönderin.
+## Saha seçimi
 
-## Hazır indirmeler
+- **Mahalle** sert zeminli ilk sahadır.
+- **Sahil / Kum** yavaş yuvarlanan topu ve sahaya sıçrayan dalgalarıyla kumda oynanır.
 
-[GitHub Releases](https://github.com/berkayozdmr21/kaos_arena/releases) bölümündeki **Windows-v02** paketi önceki test derlemesidir: bar kaldırma ve rakibi düşürme değişikliklerini içermez. En güncel v0.3 kaynak burada korunmaktadır; v0.3 Windows paketi yeniden derlenmelidir. Eski kaynak arşivi de geçmiş kayıt olarak ayrıca saklanmıştır.
+## Karakterler ve testler
 
-## Bağlantı
+15 futbolcu ortak fizik ve hareket kurallarını kullanır. Aynı karakteri seçen oyuncular farklı renklerde forma giyer. Ses ve açılış dosyaları `Assets/StreamingAssets` altındadır.
 
-Bir oyuncu lobi kurar, diğer üçü hostun IP adresine bağlanır. TCP portu **7777**. Farklı evlerden bağlantı için port yönlendirme veya ortak sanal ağ gerekir. Steam/relay ve internet üzerinden dört kişiyle kapsamlı test henüz tamamlanmadı. Host çıkınca maç iptal olur.
+Windows geliştirme sürümünde `Build/KaosArena.exe -batchmode -nographics -arenaSmoke -logFile smoke.log` komutu Mahalle sahasını test eder. Sahil için `-beach` ekleyin.
 
-## Kontroller
-
-WASD hareket; fare kamera/yön; sol tık basılı tutup bırakma şut; şut hazırlanırken fare aşağı hareketi yükseliş; sağ tık kayma; Space zıplama; Tab izleyici kamerası; Esc menü.
-
-## Belgeler ve testler
-
-- [Tasarım belgesi](docs/game-design.md)
-- [Geliştirme geçmişi ve kullanım notları](docs/development-notes.md)
-- [Doğrulama ve kaldığımız yer](docs/status.md)
-- [v0.2 saha ve animasyon görüntüleri](docs/previews/)
-
-Ağ katmanı testi: .NET 6 SDK ile `dotnet run --project tests/NetworkTest.csproj`.
-
-Unity EXE testi: `Build/KaosArena.exe -batchmode -nographics -arenaSmoke -logFile smoke.log`.
-
-Unity önbellekleri, makineye özel ayarlar, ham günlükler ve tekrar üretilebilir geçici dosyalar repoya dahil edilmez. Karakterler henüz nihai modeller değildir; diğer sahalar, özelleştirme ve Steam yayını sonraki geliştirme kapsamındadır.
-
-## Karakter model dosyaları
-
-Dört karakterin FBX modelleri ve düzenlenebilir Blender kaynakları eklendi. [Karakter assetleri ve kullanım](docs/character-assets.md).
-
-
-## 0.4 — On farklı futbolcu
-
-10 FBX model, Blender kaynakları, lobi karakter seçimi ve çakışmayan forma renkleri eklendi. [Güncel değişiklikler ve test durumu](docs/roster-v04.md). Yeni Windows EXE derlemesi ve oyun içi doğrulama bekliyor; mevcut v0.2 Windows paketi bu karakterleri içermez.
-
-
-## 0.5 - 15 character roster
-
-Five additional women footballers; existing gameplay preserved. [Changes and validation](docs/women-v05.md). New Unity build pending.
-
-## 0.6 - Beach court
-
-Second selectable sand arena with animated sea and periodic spray. [Changes, preview provenance and test status](docs/beach-v06.md). New Unity EXE and gameplay test pending.
+- [Oyun tasarımı](docs/game-design.md)
+- [Geliştirme geçmişi](docs/development-notes.md)
+- [Karakter modelleri](docs/character-assets.md) · [İlk 10 futbolcu](docs/roster-v04.md) · [Kadın futbolcular](docs/women-v05.md)
+- [Sahil sahası](docs/beach-v06.md) · [Önizlemeler](docs/previews/)
+- [Önceki sürümlerin test notları](docs/status.md)
+- [Ağ testi](tests/NetworkTest.csproj) · [Oda kodu testi](tests/RoomTest.csproj)

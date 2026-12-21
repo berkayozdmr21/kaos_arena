@@ -21,8 +21,15 @@ public static class BuildArena {
         PlayerSettings.runInBackground = true;
         PlayerSettings.defaultScreenWidth = 1280;
         PlayerSettings.defaultScreenHeight = 720;
-        PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
-        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.allowFullscreenSwitch = true;
+#if UNITY_6000_0_OR_NEWER
+        // The game's kickoff sequence takes over from the Unity 6 loading screen.
+        PlayerSettings.SplashScreen.show = false;
+        PlayerSettings.SplashScreen.showUnityLogo = false;
+#endif
+        PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
         var report = BuildPipeline.BuildPlayer(new [] {"Assets/Scenes/Arena.unity"}, "Build/KaosArena.exe", BuildTarget.StandaloneWindows64, BuildOptions.Development);
         if (report.summary.result != BuildResult.Succeeded) throw new System.Exception("Windows build failed: " + report.summary.result);
     }

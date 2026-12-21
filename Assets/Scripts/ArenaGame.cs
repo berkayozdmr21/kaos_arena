@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_6000_0_OR_NEWER
+using PhysicMaterial = UnityEngine.PhysicsMaterial;
+using PhysicMaterialCombine = UnityEngine.PhysicsMaterialCombine;
+#endif
 
-[Serializable] public class ArenaInput { public string kind = "input-beach-v1"; public float x, z, yaw, power, lift; public int restartId, characterId; public bool jump, slide, shot, ready; public string name; }
+[Serializable] public class ArenaInput { public string kind = "input-beach-v1"; public float x, z, yaw, power, lift, shotCharge; public int restartId, characterId, inputGeneration; public bool jump, slide, shot, ready; public string name; }
 [Serializable] public class ArenaState {
     public string kind = "state-beach-v1"; public int you, phase, arenaId; public string notice;
     public Vector3 ball; public Vector3[] positions = new Vector3[4]; public float[] angles = new float[4];
@@ -11,9 +15,24 @@ using UnityEngine;
     public int[] characters = new int[4], kits = new int[4];
     public bool holding; public float[] slidePose = new float[4]; public bool[] kicking = new bool[4];
     public float[] fallProgress = {-1,-1,-1,-1};
+    public bool hasMotion;
+    public double physicsTime;
+    public Quaternion ballRotation;
+    public Vector3 ballAngularVelocity;
+    public float[] shotCharge = new float[4], kickProgress = new float[4];
+    public bool[] grounded = new bool[4];
+    public Vector3[] fallDirections = new Vector3[4];
+    public float[] kickStrength = new float[4];
+    public int[] inputGeneration = {1,1,1,1};
 }
 
-public class ArenaGame : MonoBehaviour {
+public partial class ArenaGame : MonoBehaviour {
+    // Keep both supported editor versions on the same physics code path.
+#if UNITY_6000_0_OR_NEWER
+    Vector3 BallVelocity { get => ball.linearVelocity; set => ball.linearVelocity=value; }
+#else
+    Vector3 BallVelocity { get => ball.velocity; set => ball.velocity=value; }
+#endif
     const int Port = 7777;
     const float Extent = 14f, Corner = 12f, GoalWidth = 2.8f, GoalHeight = 2.2f, GoalDepth = 1.8f;
     const float SlideDuration = .72f, ChargeSeconds = 1.25f;
@@ -29,9 +48,8 @@ public class ArenaGame : MonoBehaviour {
     readonly Transform[] bodies = new Transform[4];
     readonly Transform[] leftKnee=new Transform[4],rightKnee=new Transform[4],leftElbow=new Transform[4],rightElbow=new Transform[4];
     readonly int[] shownCharacter={-1,-1,-1,-1},shownKit={-1,-1,-1,-1};
-    readonly float[] stride=new float[4],smoothMotion=new float[4];
     int selectedCharacter,previewCharacter=-1,previewKit=-1;string kitSignature="";
-    GameObject previewModel;Camera previewCamera;RenderTexture previewTexture;
+    GameObject previewModel;Camera previewCamera;RenderTexture previewTexture;Quaternion previewBaseRotation;
     readonly Vector3[] slideDirection = new Vector3[4];
     readonly CharacterController[] controllers = new CharacterController[4];
     readonly GameObject[] shutters = new GameObject[4];
@@ -39,8 +57,8 @@ public class ArenaGame : MonoBehaviour {
     readonly float[] vertical = new float[4], slideUntil = new float[4], slideCooldown = new float[4], shotCooldown = new float[4];
     ArenaState state = new ArenaState(); ArenaWire wire; Rigidbody ball; Camera cam; Material white, dark, concrete;
     bool host, practice, menu = true, paused, charging; int localSlot = -1, watched; float yaw, pitch = 24, nextSend, charge, shotLift, resetAt, matchTime;
-    string address = "127.0.0.1", playerName = "Oyuncu", status = "Ilk saha / Windows test surumu";
-    GUIStyle titleStyle, bodyStyle, buttonStyle; AudioSource audioSource;
+    string playerName = "Oyuncu", status = "Ilk saha / Windows test surumu";
+    GUIStyle titleStyle, bodyStyle, buttonStyle;
 
     int selectedArena,shownArena=-1; ArenaBeach beach; readonly List<GameObject> neighborhood=new List<GameObject>();
     void ApplyArena(int id){
@@ -49,16 +67,40 @@ public class ArenaGame : MonoBehaviour {
         if(id==1){if(!beach){beach=new GameObject("Beach scenery").AddComponent<ArenaBeach>();beach.Build();}beach.gameObject.SetActive(true);beach.ApplySurface();}
         else {if(beach){beach.RestoreAtmosphere();beach.gameObject.SetActive(false);}GameObject.Find("Octagonal corner-goal pitch").GetComponent<Renderer>().sharedMaterial=Mat(new Color(.12f,.32f,.33f));var f=GameObject.Find("Neighborhood foundation");f.transform.localScale=new Vector3(80,.7f,80);f.GetComponent<Renderer>().sharedMaterial=concrete;}
     }
+    ArenaGateway gateway;string roomCode="",roomKey="",roomStatus="",joinCode="",hostAddress="";bool advancedConnection;Vector2 connectionScroll;
     void Awake() {
         Application.runInBackground = true; Application.targetFrameRate = 90; Time.fixedDeltaTime = .02f;
         white = Mat(new Color(.88f,.92f,.86f)); dark = Mat(new Color(.055f,.085f,.12f)); concrete = Mat(new Color(.23f,.27f,.3f));
         BuildArena(); BuildPlayers(); BuildBall(); ApplyArena(0);
         cam = new GameObject("Match Camera").AddComponent<Camera>(); cam.cullingMask=~(1<<30);cam.fieldOfView = 65; cam.farClipPlane = 180;
-        cam.gameObject.AddComponent<AudioListener>(); audioSource = gameObject.AddComponent<AudioSource>();
+        cam.gameObject.AddComponent<AudioListener>();
+        SetupMatchAudio();
         state.notice = "KAOS ARENA";
     }
     System.Collections.IEnumerator Start() {
         var args=Environment.GetCommandLineArgs();
+        ConfigureDisplay(args);
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+        int introIndex = Array.IndexOf(args, "-arenaIntroCapture");
+        if (introIndex >= 0) {
+            yield return CaptureIntro(introIndex + 1 < args.Length ? args[introIndex + 1] : "");
+            yield break;
+        }
+        if (Array.IndexOf(args, "-arenaDisplayTest") >= 0) {
+            yield return RunDisplayTest();
+            yield break;
+        }
+        int captureIndex = Array.IndexOf(args, "-arenaMovementCapture");
+        if (captureIndex >= 0) {
+            string directory = captureIndex + 1 < args.Length ? args[captureIndex + 1] : "";
+            yield return RunMovementCapture(directory, Array.IndexOf(args, "-beach") >= 0);
+            yield break;
+        }
+        if (Array.IndexOf(args, "-arenaMatchTest") >= 0) {
+            yield return RunMatchTest(args);
+            yield break;
+        }
+#endif
         if(Array.IndexOf(args,"-arenaCapture")>=0){
             if(Array.IndexOf(args,"-beach")>=0)selectedArena=1;Open(true,true);StartMatch();yield return null;
             CaptureView("arena-preview.png",new Vector3(21,23,-25),Vector3.zero);
@@ -68,7 +110,10 @@ public class ArenaGame : MonoBehaviour {
             ApplyFallPose(0,.38f);CaptureView("fall-preview.png",Spawn(0)+new Vector3(3,1.7f,-1),Spawn(0)+Vector3.up*.5f);
             Application.Quit();yield break;
         }
-        if(Array.IndexOf(args,"-arenaSmoke")<0)yield break;
+        if(Array.IndexOf(args,"-arenaSmoke")<0) {
+            if (!Application.isBatchMode) BeginIntro();
+            yield break;
+        }
         yield return null;
         try {
             for(int id=0;id<ArenaRosterRules.Count;id++){
@@ -81,6 +126,8 @@ public class ArenaGame : MonoBehaviour {
             for(int i=0;i<4;i++)Require(Mathf.Approximately(controllers[i].height,1.85f)&&Mathf.Approximately(controllers[i].radius,.32f),"Shared controller dimensions: "+i);
             var same=new[]{0,0,0,0};var active=new[]{true,true,true,true};var kits=ArenaRosterRules.AssignKits(same,active,null,3);
             Require(new System.Collections.Generic.HashSet<int>(kits).Count==4,"Four copies receive four kit colors");
+            RunReplicationChecks();
+            CheckAnimationPoses();
         }catch(Exception e){Debug.LogError("ARENA_SMOKE_FAIL: "+e);Application.Quit(1);yield break;}
         if(Array.IndexOf(args,"-beach")>=0)selectedArena=1;Open(true,true);StartMatch();
         inputs[0].x=1;inputs[0].jump=inputs[0].slide=inputs[0].shot=true;
@@ -92,25 +139,39 @@ public class ArenaGame : MonoBehaviour {
             if(selectedArena==1){Require(beach&&beach.GetComponentsInChildren<Collider>().Length==0,"Sea scenery has no gameplay collision");Require(GameObject.Find("Octagonal corner-goal pitch").GetComponent<MeshCollider>()!=null,"Sand retains shared floor collision");}
             Require(ball.position.y<2.5f,"Ball falls under gravity");
             for(int i=0;i<4;i++)Require(avatars[i].position.y>-.2f,"Player stays above floor "+i);
+            ValidateMovementPhysics();
+            CheckContactAudio();
             // Exercise the authoritative tackle path, including protection against repeated hits.
             controllers[0].enabled=false;avatars[0].position=new Vector3(0,.08f,0);controllers[0].enabled=true;
             controllers[1].enabled=false;avatars[1].position=new Vector3(0,.08f,.7f);controllers[1].enabled=true;
             slideUntil[0]=Time.time+SlideDuration;slideDirection[0]=Vector3.forward;slideHits[0]=0;
+            int previousCries = sounds.PlayCount(MatchSound.Hurt);
             CheckSlideHits(0,avatars[0].position,avatars[0].position+Vector3.forward*.1f);
             Require(FallProgress(1)>=0,"Sliding contact knocks opponent down");
             Require(state.lives[1]==3,"Tackle does not cost a life");
             float firstEnd=downUntil[1];CheckSlideHits(0,avatars[0].position,avatars[0].position+Vector3.forward*.1f);
             Require(downUntil[1]==firstEnd,"Same slide cannot repeatedly stun victim");
+            Require(sounds.PlayCount(MatchSound.Hurt) == previousCries + 1 && sounds.LastVictim == 1,
+                "Only the tackled player cries out, once per hit");
             ApplyFallPose(1,.4f);Require(Mathf.Abs(Vector3.Dot(bodies[1].up,Vector3.up))<.3f,"Fall pose lies sideways on ground");
             var replicated=JsonUtility.FromJson<ArenaState>(JsonUtility.ToJson(state));Require(replicated.fallProgress[1]>=0,"Fall state survives network serialization");
             downUntil[1]=Time.time-.01f;Require(FallProgress(1)<0,"Fall control lock expires");
             ApplyBodyPose(1,0);Require(Vector3.Dot(bodies[1].up,Vector3.up)>.99f,"Player can return upright");
             ResetPlayers();Require(state.fallProgress[1]<0&&protectedUntil[1]==0,"Restart clears fall and protection");
-            state.holding=false;Goal(0);Require(state.lives[0]==2,"Goal costs owner one life");
+            state.holding=false;
+            RegisterBallTouch(3, MatchSound.Header, .7f);
+            RegisterBallTouch(2, MatchSound.Kick, .8f);
+            int previousCheers = sounds.PlayCount(MatchSound.Goal);
+            Goal(0);Require(state.lives[0]==2,"Goal costs owner one life");
+            Require(sounds.LastScorer == 2 && sounds.PlayCount(MatchSound.Goal) == previousCheers + 1,
+                "Last attacking touch earns the goal voice before the reset");
             Require(Vector3.Distance(ball.position,GoalRestart(0))<.01f,"Normal goal restarts with conceding player");
             for(int i=0;i<4;i++)Require(Vector3.Distance(avatars[i].position,Spawn(i))<.01f,"Goal returns player to corner "+i);
             Goal(0);Require(state.lives[0]==2,"Duplicate goal blocked during restart");
-            state.holding=false;Goal(0);state.holding=false;Goal(0);Require(state.lives[0]==0,"Three goals eliminate owner");
+            state.holding=false;RegisterBallTouch(0, MatchSound.SlideBall, .7f);Goal(0);
+            state.holding=false;Goal(0);Require(state.lives[0]==0,"Three goals eliminate owner");
+            Require(sounds.PlayCount(MatchSound.Goal) == previousCheers + 1,
+                "No false celebration for duplicate, own or unclaimed goal");
             Require(Vector3.Distance(ball.position,new Vector3(0,3,0))<.01f,"Elimination restarts at centre");
             state.holding=false;Goal(0);Require(state.lives[0]==0,"Eliminated goal cannot lose lives");
             Require(state.lives[1]==3,"Other player lives survive elimination");
@@ -118,7 +179,7 @@ public class ArenaGame : MonoBehaviour {
             Require(ShotVelocity(Vector3.forward,1,1).y>ShotVelocity(Vector3.forward,1,0).y+15,"Mouse pull increases loft");
             Require(ShotVelocity(Vector3.forward,1,1).y>ShotVelocity(Vector3.forward,.2f,1).y,"Power increases lob height");
             ApplyBodyPose(1,1);Require(Vector3.Dot(bodies[1].up,Vector3.up)<.3f,"Sliding body reclines near horizontal");
-            foreach(var renderer in FindObjectsOfType<MeshRenderer>())if(renderer.gameObject.name=="Window")Require(renderer.bounds.size.x<1.2f&&renderer.bounds.size.y<1,"Facade windows stay correctly scaled");
+            foreach(var renderer in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))if(renderer.gameObject.name=="Window")Require(renderer.bounds.size.x<1.2f&&renderer.bounds.size.y<1,"Facade windows stay correctly scaled");
             for(int i=1;i<3;i++)for(int n=0;n<3;n++){state.holding=false;Goal(i);}
             Require(state.phase==2&&state.lives[3]==3,"Last survivor wins");
             Debug.Log("ARENA_SMOKE_PASS");Application.Quit(0);
@@ -222,7 +283,7 @@ public class ArenaGame : MonoBehaviour {
     void BuildPlayers() {
         for(int i=0;i<4;i++) {
             var obj=new GameObject("Player "+(i+1));avatars[i]=obj.transform;obj.transform.position=Spawn(i);
-            var cc=obj.AddComponent<CharacterController>();cc.height=1.85f;cc.radius=.32f;cc.center=new Vector3(0,.94f,0);cc.stepOffset=.25f;controllers[i]=cc;
+            var cc=obj.AddComponent<CharacterController>();cc.height=1.85f;cc.radius=.32f;cc.center=new Vector3(0,.94f,0);cc.stepOffset=0;controllers[i]=cc;
             var label=new GameObject("Player name");label.transform.SetParent(obj.transform,false);label.transform.localPosition=new Vector3(0,2.2f,0);
             labels[i]=label.AddComponent<TextMesh>();labels[i].anchor=TextAnchor.MiddleCenter;labels[i].fontSize=48;labels[i].characterSize=.045f;labels[i].color=colors[i];
             labels[i].font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");label.GetComponent<MeshRenderer>().sharedMaterial=labels[i].font.material;
@@ -241,6 +302,17 @@ public class ArenaGame : MonoBehaviour {
         rightKnee[slot]=ArenaRoster.Wrap(ArenaRoster.Find(rightLeg[slot],"Knee_Right"),rightLeg[slot]);
         leftElbow[slot]=ArenaRoster.Wrap(ArenaRoster.Find(leftArm[slot],"Elbow_Left"),leftArm[slot]);
         rightElbow[slot]=ArenaRoster.Wrap(ArenaRoster.Find(rightArm[slot],"Elbow_Right"),rightArm[slot]);
+        // FBX conversion can mirror the model's X axis. Resolve paired animation
+        // pivots by their actual position before assigning any lateral rotation.
+        if (leftArm[slot].localPosition.x > rightArm[slot].localPosition.x) {
+            (leftArm[slot], rightArm[slot]) = (rightArm[slot], leftArm[slot]);
+            (leftElbow[slot], rightElbow[slot]) = (rightElbow[slot], leftElbow[slot]);
+        }
+        if (leftLeg[slot].localPosition.x > rightLeg[slot].localPosition.x) {
+            (leftLeg[slot], rightLeg[slot]) = (rightLeg[slot], leftLeg[slot]);
+            (leftKnee[slot], rightKnee[slot]) = (rightKnee[slot], leftKnee[slot]);
+        }
+        BindPoseRig(slot,model);
         shownCharacter[slot]=character;shownKit[slot]=kit;
     }
     void ResolveKits(){
@@ -261,16 +333,16 @@ public class ArenaGame : MonoBehaviour {
         int kit=state.characters[localSlot]==selectedCharacter?state.kits[localSlot]:selectedCharacter;
         if(previewCharacter!=selectedCharacter||previewKit!=kit){
             if(previewModel){previewModel.SetActive(false);ArenaRoster.DisposeVisual(previewModel);}
-            previewModel=ArenaRoster.Create(selectedCharacter,null,kit);previewModel.transform.position=new Vector3(100,0,0);
+            previewModel=ArenaRoster.Create(selectedCharacter,null,kit);previewModel.transform.position=new Vector3(100,0,0);previewBaseRotation=previewModel.transform.rotation;
             foreach(var child in previewModel.GetComponentsInChildren<Transform>(true))child.gameObject.layer=30;
             previewCharacter=selectedCharacter;previewKit=kit;
         }
-        previewModel.transform.rotation=Quaternion.Euler(0,Mathf.Sin(Time.unscaledTime*.55f)*22,0);
+        previewModel.transform.rotation=Quaternion.Euler(0,Mathf.Sin(Time.unscaledTime*.55f)*22,0)*previewBaseRotation;
     }
     void DrawRosterPicker(){
         if(localSlot<0)return;
         Panel(new Rect(550,110,685,560));
-        GUI.Label(new Rect(575,120,600,35),"KARAKTERINI SEC  /  "+ArenaRoster.Get(selectedCharacter).name,titleStyle);
+        GUI.Label(new Rect(575,120,640,42),"KARAKTERINI SEC  /  "+ArenaRoster.Get(selectedCharacter).name,new GUIStyle(titleStyle){fontSize=30});
         if(previewTexture)GUI.DrawTexture(new Rect(725,162,310,310),previewTexture,ScaleMode.ScaleToFit,false);
         for(int id=0;id<ArenaRosterRules.Count;id++){
             GUI.backgroundColor=selectedCharacter==id?ArenaRoster.KitColor(id):Color.white;
@@ -283,22 +355,41 @@ public class ArenaGame : MonoBehaviour {
     }
     void BuildBall() {
         var obj=Shape("Ball",PrimitiveType.Sphere,new Vector3(0,3,0),Vector3.one*.46f,white);
-        ball=obj.AddComponent<Rigidbody>();ball.mass=.43f;ball.drag=.25f;ball.angularDrag=.3f;ball.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;ball.interpolation=RigidbodyInterpolation.Interpolate;ball.isKinematic=true;
+        ball=obj.AddComponent<Rigidbody>();ball.mass=.43f;
+#if UNITY_6000_0_OR_NEWER
+        ball.linearDamping=0;ball.angularDamping=.16f;
+#else
+        ball.drag=0;ball.angularDrag=.16f;
+#endif
+        ball.maxAngularVelocity=125f;ball.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;ball.interpolation=RigidbodyInterpolation.Interpolate;ball.isKinematic=true;
+        pitchSurface=GameObject.Find("Octagonal corner-goal pitch").GetComponent<MeshCollider>();
         obj.GetComponent<Collider>().material=new PhysicMaterial("Football") {bounciness=.65f,dynamicFriction=.45f,staticFriction=.45f};
         for(int i=0;i<6;i++){Vector3 dir=Quaternion.Euler(i*61,i*137,0)*Vector3.forward;Shape("Ball panel",PrimitiveType.Sphere,dir*.46f,Vector3.one*.25f,dark,obj.transform,false);}
     }
     Vector3 Spawn(int i) {return corners[i]*.71f+Vector3.up*.08f;}
     void Open(bool asHost,bool bots=false) {
+        ArenaRoomCode.Invite invite=default(ArenaRoomCode.Invite);
+        if(!asHost&&!bots&&!ArenaRoomCode.TryParse(joinCode,out invite)){status="Oda kodu gecersiz. Hosttan guncel kodu kopyalayin.";return;}
         Close();host=asHost;practice=bots;menu=false;state=new ArenaState();state.arenaId=asHost?selectedArena:0;ApplyArena(state.arenaId);state.notice="Oyuncular bekleniyor";kitSignature="";
+        ball.interpolation=host?RigidbodyInterpolation.Interpolate:RigidbodyInterpolation.None;
         for(int i=0;i<4;i++){inputs[i]=new ArenaInput();vertical[i]=slideUntil[i]=slideCooldown[i]=shotCooldown[i]=0;}
         if(asHost) {localSlot=0;state.present[0]=true;state.names[0]=SafeName(playerName);state.lives[0]=3;state.characters[0]=selectedCharacter;inputs[0].characterId=selectedCharacter;
             for(int i=0;i<4;i++) {state.positions[i]=Spawn(i);state.angles[i]=Quaternion.LookRotation(-corners[i]).eulerAngles.y;}
             if(bots){for(int i=1;i<4;i++){state.present[i]=true;state.ready[i]=true;state.names[i]="Bot "+i;state.lives[i]=3;state.characters[i]=i;}}
         }
-        if(!bots) {wire=new ArenaWire();try{if(asHost)wire.Host(Port);else wire.Join(address,Port);}catch(Exception e){status=e.Message;Close();}}
+        if(!bots) {
+            wire=new ArenaWire();try{
+                if(asHost){
+                    string local=ArenaRoomCode.LocalAddress();string endpoint=string.IsNullOrWhiteSpace(hostAddress)?local:hostAddress.Trim();
+                    roomKey=ArenaRoomCode.NewKey();roomCode=ArenaRoomCode.Create(endpoint,Port,roomKey);wire.Host(Port,roomKey);
+                    roomStatus="Ayni ag kodu hazir. Internet baglantisi araniyor...";
+                    if(string.IsNullOrWhiteSpace(hostAddress)){gateway=new ArenaGateway();gateway.Begin(local,Port);}else roomStatus="Elle girilen adres. Dis agdan baglanti testi gerekli.";
+                }else wire.Join(invite.address,invite.port,invite.key);
+            }catch(Exception e){status=e.Message;Close();return;}
+        }
         yaw=asHost?state.angles[0]:0;status=asHost?"Lobi acik / TCP 7777":"Baglaniliyor...";
     }
-    void Close() {wire?.Dispose();wire=null;slots.Clear();localSlot=-1;menu=true;host=false;practice=false;paused=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;if(ball)ball.isKinematic=true;}
+    void Close() {ResetMatchAudio();playback.Clear();renderFrame=default;nextSend=0;CancelCharge();gateway?.Dispose();gateway=null;roomCode=roomKey=roomStatus="";wire?.Dispose();wire=null;slots.Clear();localSlot=-1;menu=true;host=false;practice=false;paused=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;if(ball)ball.isKinematic=true;}
     string SafeName(string s) {if(string.IsNullOrWhiteSpace(s))return "Oyuncu";s=s.Replace("\n","").Replace("\r","").Replace("<","").Replace(">","");return s.Substring(0,Math.Min(10,s.Length));}
     void Receive() {
         if(wire==null)return;
@@ -307,6 +398,7 @@ public class ArenaGame : MonoBehaviour {
             if(ev.data=="!connected") {
                 if(host){int slot=-1;for(int i=1;i<4;i++)if(!state.present[i]){slot=i;break;}
                     if(slot<0||state.phase!=0){wire.Send(ev.peer,"!rejected");wire.Disconnect(ev.peer);continue;}
+                    ResetRemoteInput(slot);
                     slots[ev.peer]=slot;state.present[slot]=true;state.lives[slot]=3;state.names[slot]="Oyuncu "+(slot+1);
                 }continue;
             }
@@ -314,30 +406,44 @@ public class ArenaGame : MonoBehaviour {
             if(ev.data=="!disconnected") {
                 if(!host){status="Host baglantisi kapandi. Mac iptal edildi.";Close();break;}
                 if(slots.TryGetValue(ev.peer,out int s)){slots.Remove(ev.peer);state.present[s]=false;state.ready[s]=false;state.lives[s]=0;
+                    ResetRemoteInput(s);
                     if(state.phase==1){state.notice=state.names[s]+" ayrildi";CheckWinner();}}
                 continue;
             }
             try {
                 if(host && slots.TryGetValue(ev.peer,out int s)) {
                     var input=JsonUtility.FromJson<ArenaInput>(ev.data);if(input==null||input.kind!="input-beach-v1")continue;
-                    if(!Finite(input.x)||!Finite(input.z)||!Finite(input.yaw)||!Finite(input.power)||!Finite(input.lift))continue;
+                    if(!Finite(input.x)||!Finite(input.z)||!Finite(input.yaw)||!Finite(input.power)||!Finite(input.lift)||!Finite(input.shotCharge))continue;
+                    input.shotCharge=Mathf.Clamp01(input.shotCharge);
                     if(input.characterId<0||input.characterId>=ArenaRosterRules.Count)continue;
                     input.x=Mathf.Clamp(input.x,-1,1);input.z=Mathf.Clamp(input.z,-1,1);input.power=Mathf.Clamp01(input.power);input.lift=Mathf.Clamp01(input.lift);
-                    if(state.phase==1&&(state.holding||input.restartId!=state.restartId)){input.x=input.z=0;input.shot=input.jump=input.slide=false;input.yaw=state.angles[s];}
-                    else {if(inputs[s].shot&&!input.shot){input.power=inputs[s].power;input.lift=inputs[s].lift;}input.shot|=inputs[s].shot;input.jump|=inputs[s].jump;input.slide|=inputs[s].slide;}
-                    inputs[s]=input;
+                    if(state.phase==1)AcceptRemoteInput(s,input,ev.arrivedAt,ArenaWire.MonotonicTime);
+                    else inputs[s]=input;
                     if(state.phase==0){bool changed=state.characters[s]!=input.characterId;state.characters[s]=input.characterId;state.ready[s]=input.ready&&!changed;state.names[s]=SafeName(input.name);ResolveKits();}
                 } else if(!host) {
-                    var update=JsonUtility.FromJson<ArenaState>(ev.data);if(update==null||update.kind!="state-beach-v1"||update.you<0||update.you>3||update.positions.Length!=4)continue;
-                    bool fresh=localSlot<0||state.restartId!=update.restartId;state=update;localSlot=state.you;
-                    if(fresh){yaw=state.angles[localSlot];CancelCharge();for(int i=0;i<4;i++){controllers[i].enabled=false;avatars[i].position=state.positions[i];}}
+                    if (ev.data.StartsWith(SoundPrefix, StringComparison.Ordinal)) {
+                        QueueRemoteSound(ev.data);
+                        continue;
+                    }
+                    var update=JsonUtility.FromJson<ArenaState>(ev.data);
+                    if(!ValidSnapshot(update)||!playback.Push(update))continue;
+                    bool fresh=localSlot<0||state.restartId!=update.restartId;
+                    bool renewed=localSlot>=0&&SnapshotInputGeneration(state,localSlot)!=SnapshotInputGeneration(update,update.you);
+                    state=update;localSlot=state.you;
+                    if(fresh)yaw=state.angles[localSlot];
+                    if(fresh||renewed){ClearRemoteControls(inputs[localSlot]);CancelCharge();}
                 }
             } catch(Exception){status="Gecersiz ag mesaji atlandi";}
         }
     }
     bool Finite(float f) {return !float.IsNaN(f)&&!float.IsInfinity(f);}
     void Update() {
+        UpdateDisplay();
+        if (TickIntro()) return;
         Receive();
+        if(!host&&!menu&&localSlot>=0)renderFrame=playback.Sample(Time.unscaledDeltaTime);
+        if (!host && !menu) PlayRemoteSounds();
+        if(gateway!=null)while(gateway.results.TryDequeue(out var connection)){roomStatus=connection.message;if(!string.IsNullOrEmpty(connection.address))roomCode=ArenaRoomCode.Create(connection.address,connection.port,roomKey);}
         ApplyArena(menu?selectedArena:state.arenaId);
         if(host&&state.phase==0)ResolveKits();
         UpdateRosterPreview();
@@ -354,7 +460,11 @@ public class ArenaGame : MonoBehaviour {
                 else pitch=Mathf.Clamp(pitch-mouseY*1.8f,8,62);
                 if(charging&&Input.GetMouseButtonUp(0)){input.shot=true;input.power=charge;input.lift=shotLift;CancelCharge();}
             }else{Cursor.lockState=CursorLockMode.None;Cursor.visible=true;CancelCharge();input.shot=input.jump=input.slide=false;}
-            input.yaw=yaw;input.restartId=state.restartId;
+            input.yaw=yaw;input.restartId=state.restartId;input.shotCharge=charging?charge:0;
+            input.inputGeneration=SnapshotInputGeneration(state,localSlot);
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (matchTestActive) ApplyMatchTestInput(input, playing);
+#endif
             if(!host&&Time.unscaledTime>=nextSend){nextSend=Time.unscaledTime+.033f;wire?.Send(0,JsonUtility.ToJson(input));input.shot=input.slide=input.jump=false;}
             if(state.phase==1&&state.lives[localSlot]<=0&&Input.GetKeyDown(KeyCode.Tab))watched=(watched+1)%5;
         }
@@ -363,35 +473,14 @@ public class ArenaGame : MonoBehaviour {
             shutters[i].SetActive(!menu&&state.phase!=0&&state.lives[i]<=0);
             if(!visible)continue;
             if(shownCharacter[i]!=state.characters[i]||shownKit[i]!=state.kits[i])RebuildCharacter(i,state.characters[i],state.kits[i]);
-            if(!host){controllers[i].enabled=false;avatars[i].position=Vector3.Lerp(avatars[i].position,state.positions[i],1-Mathf.Exp(-18*Time.deltaTime));avatars[i].rotation=Quaternion.Slerp(avatars[i].rotation,Quaternion.Euler(0,state.angles[i],0),1-Mathf.Exp(-18*Time.deltaTime));}
-            float motion=state.holding?0:(host?new Vector2(inputs[i].x,inputs[i].z).magnitude:Mathf.Clamp01(Vector3.Distance(avatars[i].position,state.positions[i])*8));
-            smoothMotion[i]=Mathf.MoveTowards(smoothMotion[i],motion,Time.deltaTime*7);stride[i]+=Time.deltaTime*13*smoothMotion[i];
-            float cycle=Mathf.Sin(stride[i]);float swing=cycle*32*smoothMotion[i];
-            leftKnee[i].localRotation=Quaternion.Euler(Mathf.Max(0,-cycle)*44*smoothMotion[i],0,0);
-            rightKnee[i].localRotation=Quaternion.Euler(Mathf.Max(0,cycle)*44*smoothMotion[i],0,0);
-            leftElbow[i].localRotation=Quaternion.Euler(-18-15*smoothMotion[i],0,0);rightElbow[i].localRotation=Quaternion.Euler(-18-15*smoothMotion[i],0,0);
-            leftLeg[i].localRotation=Quaternion.Euler(swing,0,0);rightLeg[i].localRotation=Quaternion.Euler(-swing,0,0);
-            leftArm[i].localRotation=Quaternion.Euler(-swing*.7f,0,-8);rightArm[i].localRotation=Quaternion.Euler(swing*.7f,0,8);
-            if(host?Time.time<shotCooldown[i]:state.kicking[i])rightLeg[i].localRotation=Quaternion.Euler(-65,0,0);
-            float slide=host?SlidePose(i):state.slidePose[i];ApplyBodyPose(i,slide);
-            float fall=host?FallProgress(i):state.fallProgress[i];if(fall>=0)ApplyFallPose(i,fall);
-            else if(slide<.01f){bodies[i].localPosition+=Vector3.up*(Mathf.Abs(cycle)*.022f*smoothMotion[i]);bodies[i].localRotation=Quaternion.Euler(5*smoothMotion[i],0,-cycle*2*smoothMotion[i]);}
-            if(slide>.01f||fall>=0){leftKnee[i].localRotation=Quaternion.identity;rightKnee[i].localRotation=Quaternion.identity;}
+            if(!host)PresentRemotePlayer(i);
+            AnimateFootballer(i, Time.deltaTime);
             labels[i].text=state.names[i];labels[i].transform.rotation=cam.transform.rotation;
         }
-        if(!host&&!menu)ball.position=Vector3.Lerp(ball.position,state.ball,1-Mathf.Exp(-20*Time.deltaTime));
+        if(!host&&!menu&&localSlot>=0)PresentRemoteBall();
     }
     void CancelCharge(){charging=false;charge=shotLift=0;}
     float FallProgress(int i){return Time.time<downUntil[i]?Mathf.Clamp01(1-(downUntil[i]-Time.time)/FallDuration):-1;}
-    void ApplyFallPose(int i,float progress){
-        float pose=progress<.2f?Mathf.SmoothStep(0,1,progress/.2f):1-Mathf.SmoothStep(0,1,(progress-.65f)/.35f);
-        float wobble=Mathf.Sin(progress*45)*pose;
-        Quaternion rotation=Quaternion.Euler(-12*pose,0,92*pose+wobble*5);
-        bodies[i].localRotation=rotation;
-        bodies[i].localPosition=Vector3.up*Mathf.Lerp(.8f,.3f,pose)-rotation*(Vector3.up*.8f);
-        leftLeg[i].localRotation=Quaternion.Euler(wobble*25,0,-18*pose);rightLeg[i].localRotation=Quaternion.Euler(-wobble*25,0,18*pose);
-        leftArm[i].localRotation=Quaternion.Euler(wobble*35,0,-65*pose);rightArm[i].localRotation=Quaternion.Euler(-wobble*35,0,65*pose);
-    }
     void CheckSlideHits(int attacker,Vector3 from,Vector3 to){
         if(!host||state.holding||Time.time>=slideUntil[attacker]||Time.time<downUntil[attacker])return;
         Vector3 path=to-from;path.y=0;
@@ -406,51 +495,32 @@ public class ArenaGame : MonoBehaviour {
             knockDirection[victim]=slideDirection[attacker];slideUntil[victim]=shotCooldown[victim]=0;
             inputs[victim].x=inputs[victim].z=0;inputs[victim].shot=inputs[victim].jump=inputs[victim].slide=false;
             state.fallProgress[victim]=0;if(victim==localSlot)CancelCharge();
+            EmitContact(MatchSound.Tackle, victim, avatars[victim].position + Vector3.up * .45f, .95f);
+            EmitContact(MatchSound.Hurt, victim, avatars[victim].position + Vector3.up * 1.35f, 1);
         }
     }
     float SlidePose(int i){float t=1-(slideUntil[i]-Time.time)/SlideDuration;if(t<0||t>=1)return 0;return Mathf.SmoothStep(0,1,Mathf.Min(t/.18f,(1-t)/.25f));}
-    void ApplyBodyPose(int i,float amount){
-        Quaternion recline=Quaternion.Euler(-78*amount,0,-8*amount);
-        bodies[i].localRotation=recline;
-        bodies[i].localPosition=Vector3.up*Mathf.Lerp(.8f,.31f,amount)-recline*(Vector3.up*.8f);
-        if(amount>.01f){leftLeg[i].localRotation=Quaternion.Euler(-9*amount,0,-6*amount);rightLeg[i].localRotation=Quaternion.Euler(-2*amount,0,8*amount);leftArm[i].localRotation=Quaternion.Euler(0,0,-35*amount);rightArm[i].localRotation=Quaternion.Euler(0,0,35*amount);}
-    }
     void FixedUpdate() {
         if(!host||menu)return;
         if(state.phase==1) {
             matchTime+=Time.fixedDeltaTime;
+            if(!practice) foreach(var slot in slots.Values) ExpireRemoteInput(slot,ArenaWire.MonotonicTime);
             // Unlock players and release the ball in the same authoritative physics tick.
             if(state.holding){state.restartCountdown=Mathf.Max(0,resetAt-Time.time);if(Time.time>=resetAt){state.holding=false;state.restartCountdown=0;resetAt=0;ball.isKinematic=false;}}
+            if(!ball.isKinematic) ApplyBallResistance(Time.fixedDeltaTime);
             for(int i=0;i<4;i++)if(state.present[i]&&state.lives[i]>0) {
                 if(state.holding){inputs[i].x=inputs[i].z=0;inputs[i].shot=inputs[i].jump=inputs[i].slide=false;continue;}
                 if(Time.time<downUntil[i]){
-                    var fallen=controllers[i];fallen.enabled=true;fallen.height=.68f;fallen.center=Vector3.up*.35f;
+                    var fallen=controllers[i];fallen.enabled=true;SetControllerPose(fallen,true);
                     float shove=Mathf.Clamp01((.3f-FallProgress(i))/.3f)*2;
-                    fallen.Move((knockDirection[i]*shove+Vector3.down*2)*Time.fixedDeltaTime);
+                    groundVelocity[i]=Vector3.zero;
+                    vertical[i]=fallen.isGrounded?-2f:Mathf.Min(0f,vertical[i])-20f*Time.fixedDeltaTime;
+                    MoveOnPitch(i,knockDirection[i]*shove+Vector3.up*vertical[i],Time.fixedDeltaTime);
                     inputs[i].x=inputs[i].z=0;inputs[i].shot=inputs[i].jump=inputs[i].slide=false;continue;
                 }
                 if(practice&&i>0)Bot(i);
-                var input=inputs[i];var cc=controllers[i];cc.enabled=true;
-                bool sliding=Time.time<slideUntil[i];
-                avatars[i].rotation=sliding?Quaternion.LookRotation(slideDirection[i]):Quaternion.Euler(0,input.yaw,0);
-                var move=Quaternion.Euler(0,input.yaw,0)*Vector3.ClampMagnitude(new Vector3(input.x,0,input.z),1);
-                if(cc.isGrounded){vertical[i]=-2;if(input.jump&&!sliding)vertical[i]=7;}
-                else vertical[i]-=20*Time.fixedDeltaTime;
-                if(input.slide&&cc.isGrounded&&vertical[i]<=0&&Time.time>slideCooldown[i]){slideUntil[i]=Time.time+SlideDuration;slideCooldown[i]=Time.time+1.5f;slideDirection[i]=avatars[i].forward;slideHits[i]=0;sliding=true;}
-                cc.height=sliding?.68f:1.85f;cc.center=Vector3.up*(sliding?.35f:.94f);
-                if(sliding)move=slideDirection[i]*Mathf.Lerp(.65f,1.9f,Mathf.Clamp01((slideUntil[i]-Time.time)/SlideDuration));
-                Vector3 beforeMove=avatars[i].position;
-                cc.Move((move*5.8f+Vector3.up*vertical[i])*Time.fixedDeltaTime);
-                if(sliding)CheckSlideHits(i,beforeMove,avatars[i].position);
-                Vector3 p=avatars[i].position;p.x=Mathf.Clamp(p.x,-13.4f,13.4f);p.z=Mathf.Clamp(p.z,-13.4f,13.4f);
-                float diagonal=Mathf.Abs(p.x)+Mathf.Abs(p.z);if(diagonal>23){p.x*=23/diagonal;p.z*=23/diagonal;}
-                if(p.y<-.5f)p=Spawn(i);cc.enabled=false;avatars[i].position=p;cc.enabled=true;
-                Vector3 delta=ball.position-(p+Vector3.up*.45f);
-                if(resetAt<=Time.time&&!ball.isKinematic) {
-                    if(input.shot&&!sliding&&Time.time>shotCooldown[i]&&delta.magnitude<1.65f&&Vector3.Dot(avatars[i].forward,delta.normalized)>-.15f){ball.velocity=ShotVelocity(avatars[i].forward,input.power,input.lift);ball.angularVelocity=avatars[i].right*Mathf.Lerp(4,20,input.power);shotCooldown[i]=Time.time+.25f;}
-                    if(Time.time<slideUntil[i]&&delta.magnitude<1.15f)ball.velocity=avatars[i].forward*12+Vector3.up*1.2f;
-                    if(!sliding&&vertical[i]>0&&Vector3.Distance(ball.position,p+Vector3.up*1.8f)<.65f)ball.velocity=avatars[i].forward*11+Vector3.up*2;
-                }
+                var input=inputs[i];
+                StepPlayer(i,input,Time.fixedDeltaTime);
                 input.shot=input.jump=input.slide=false;
             }
             Vector3 b=ball.position;
@@ -461,12 +531,7 @@ public class ArenaGame : MonoBehaviour {
             }
         }
         for(int i=0;i<4;i++){state.positions[i]=avatars[i].position;state.angles[i]=avatars[i].eulerAngles.y;state.slidePose[i]=SlidePose(i);state.kicking[i]=Time.time<shotCooldown[i];state.fallProgress[i]=FallProgress(i);}state.ball=ball.position;
-        if(Time.unscaledTime>=nextSend){nextSend=Time.unscaledTime+.05f;foreach(var pair in slots){state.you=pair.Value;wire?.Send(pair.Key,JsonUtility.ToJson(state));}}
-    }
-    void Bot(int i) {
-        Vector3 diff=ball.position-avatars[i].position;diff.y=0;var input=inputs[i];input.yaw=Quaternion.LookRotation(diff.sqrMagnitude>.01f?diff:Vector3.forward).eulerAngles.y;
-        input.x=0;input.z=diff.magnitude>1?1:0;input.shot=diff.magnitude<1.5f;input.power=.45f;input.lift=.12f;input.restartId=state.restartId;
-        if(input.shot){int target=(i+1)%4;for(int n=0;n<4;n++){int candidate=(i+1+n)%4;if(candidate!=i&&state.lives[candidate]>0){target=candidate;break;}}input.yaw=Quaternion.LookRotation(corners[target]-avatars[i].position).eulerAngles.y;}
+        if(Time.unscaledTime>=nextSend){nextSend=Time.unscaledTime+.05f;WriteMotionSnapshot();foreach(var pair in slots){state.you=pair.Value;wire?.SendSnapshot(pair.Key,JsonUtility.ToJson(state));}}
     }
     void StartMatch() {
         ResolveKits();
@@ -475,23 +540,25 @@ public class ArenaGame : MonoBehaviour {
     }
     public static Vector3 ShotVelocity(Vector3 forward,float power,float lift){float speed=Mathf.Lerp(7,27,Mathf.Clamp01(power));float angle=Mathf.Lerp(1,68,Mathf.Clamp01(lift))*Mathf.Deg2Rad;return forward.normalized*(Mathf.Cos(angle)*speed)+Vector3.up*(Mathf.Sin(angle)*speed);}
     Vector3 GoalRestart(int i){return Spawn(i)-corners[i].normalized*1.05f+Vector3.up*.18f;}
-    void ResetPlayers(){for(int i=0;i<4;i++){
+    void ResetPlayers(){ResetTouches();ResetMovement();for(int i=0;i<4;i++){
+        if(host&&!practice&&i!=localSlot)ResetRemoteInput(i);
         controllers[i].enabled=false;controllers[i].height=1.85f;controllers[i].center=Vector3.up*.94f;
         avatars[i].position=Spawn(i);avatars[i].rotation=Quaternion.LookRotation(-corners[i]);controllers[i].enabled=state.present[i]&&state.lives[i]>0;
         vertical[i]=slideUntil[i]=shotCooldown[i]=0;inputs[i].x=inputs[i].z=0;inputs[i].shot=inputs[i].jump=inputs[i].slide=false;inputs[i].yaw=avatars[i].eulerAngles.y;
         downUntil[i]=protectedUntil[i]=0;slideHits[i]=0;state.fallProgress[i]=-1;
         state.positions[i]=avatars[i].position;state.angles[i]=inputs[i].yaw;state.slidePose[i]=0;state.kicking[i]=false;
     }if(localSlot>=0)yaw=inputs[localSlot].yaw;CancelCharge();}
-    void ResetBall(Vector3 position,string message) {ball.isKinematic=false;ball.velocity=Vector3.zero;ball.angularVelocity=Vector3.zero;ball.isKinematic=true;ball.position=position;resetAt=Time.time+1.5f;state.holding=true;state.restartCountdown=1.5f;state.restartId++;state.ball=position;state.notice=message;CancelCharge();}
+    void ResetBall(Vector3 position,string message) {ball.isKinematic=false;BallVelocity=Vector3.zero;ball.angularVelocity=Vector3.zero;ball.isKinematic=true;ball.position=position;resetAt=Time.time+1.5f;state.holding=true;state.restartCountdown=1.5f;state.restartId++;state.ball=position;state.notice=message;CancelCharge();}
     public void Goal(int i) {
         if(!host||state.phase!=1||state.lives[i]<=0||state.holding)return;
-        state.lives[i]--;Tone();ResetPlayers();CheckWinner();if(state.phase==2)return;
+        CelebrateGoal(i);
+        state.lives[i]--;ResetPlayers();CheckWinner();if(state.phase==2)return;
         bool eliminated=state.lives[i]==0;
         ResetBall(eliminated?new Vector3(0,3,0):GoalRestart(i),state.names[i]+(eliminated?" ELENDI / ORTADAN BASLANGIC":" gol yedi / TOP ONDA"));
     }
     void CheckWinner(){int alive=0,last=-1;for(int i=0;i<4;i++)if(state.present[i]&&state.lives[i]>0){alive++;last=i;}if(alive<=1){state.phase=2;state.notice=last>=0?state.names[last]+" KAZANDI":"MAC BITTI";ball.isKinematic=true;}}
-    void Tone(){int length=8000;var clip=AudioClip.Create("Goal tone",length,1,16000,false);var data=new float[length];for(int n=0;n<length;n++)data[n]=Mathf.Sin(n*2*Mathf.PI*660/16000)*.15f*(1-n/(float)length);clip.SetData(data,0);audioSource.PlayOneShot(clip);Destroy(clip,2);}
     void LateUpdate() {
+        UpdateImpactCamera();
         Vector3 target, desired;
         if(menu||state.phase==0||localSlot<0){target=Vector3.zero;desired=new Vector3(22,24,-26);}
         else {
@@ -504,22 +571,23 @@ public class ArenaGame : MonoBehaviour {
         cam.transform.position=Vector3.Lerp(cam.transform.position,desired,1-Mathf.Exp(-8*Time.deltaTime));cam.transform.LookAt(target);
     }
     void OnGUI() {
+        if (DrawIntro()) return;
         if(titleStyle==null){titleStyle=new GUIStyle(GUI.skin.label){fontSize=38,fontStyle=FontStyle.Bold};bodyStyle=new GUIStyle(GUI.skin.label){fontSize=17,wordWrap=true};buttonStyle=new GUIStyle(GUI.skin.button){fontSize=19,fixedHeight=44};}
-        GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,new Vector3(Screen.width/1280f,Screen.height/720f,1));
-        GUI.color=new Color(.03f,.06f,.1f,.94f);GUI.DrawTexture(new Rect(0,0,1280,82),Texture2D.whiteTexture);GUI.color=Color.white;
-        GUI.Label(new Rect(28,18,480,54),"KAOS / ARENA",titleStyle);GUI.Label(new Rect(935,29,320,35),(shownArena==1?"SAHIL 02":"MAHALLE 01")+"  /  PROTOTIP",bodyStyle);
-        if(menu){Panel(new Rect(45,125,470,545));GUILayout.BeginArea(new Rect(72,148,416,500));GUILayout.Label("DORT KALE. TEK KAZANAN.",bodyStyle);GUILayout.Space(20);GUILayout.Label("Oyuncu adi (10 karakter)",bodyStyle);playerName=GUILayout.TextField(playerName,10,GUILayout.Height(34));GUILayout.Space(12);
+        DrawDisplayHeader();
+        if(menu){Panel(new Rect(45,125,470,545));GUILayout.BeginArea(new Rect(72,148,416,500));connectionScroll=GUILayout.BeginScrollView(connectionScroll);GUILayout.Label("DORT KALE. TEK KAZANAN.",bodyStyle);GUILayout.Space(20);GUILayout.Label("Oyuncu adi (10 karakter)",bodyStyle);playerName=GUILayout.TextField(playerName,10,GUILayout.Height(34));GUILayout.Space(12);
             GUILayout.Label("SAHA SECIMI",bodyStyle);selectedArena=GUILayout.SelectionGrid(selectedArena,new[]{"MAHALLE","SAHIL / KUM"},2);
             if(GUILayout.Button("LOBI OLUSTUR",buttonStyle))Open(true);
-            GUILayout.Space(12);GUILayout.Label("Host IP adresi / TCP 7777",bodyStyle);address=GUILayout.TextField(address,100,GUILayout.Height(34));
+            GUILayout.Space(12);GUILayout.Label("ARKADASININ ODA KODU",bodyStyle);joinCode=GUILayout.TextField(joinCode,64,GUILayout.Height(30));
             if(GUILayout.Button("LOBIYE KATIL",buttonStyle))Open(false);
             GUILayout.Space(12);if(GUILayout.Button("ANTRENMAN  •  3 BOT",buttonStyle))Open(true,true);
-            GUILayout.Space(12);GUILayout.Label(status,bodyStyle);GUILayout.Label("Internet testi: port yonlendirme veya ortak sanal ag gerekir.",bodyStyle);GUILayout.EndArea();
+            GUILayout.Space(12);GUILayout.Label(status,bodyStyle);advancedConnection=GUILayout.Toggle(advancedConnection,"Gelismis: host adresini elle gir");if(advancedConnection){GUILayout.Label("Genel IPv4 / TCP 7777 (istege bagli)",bodyStyle);hostAddress=GUILayout.TextField(hostAddress,45,GUILayout.Height(28));}
+            GUILayout.Label("Sunucu oyunu kuranin bilgisayarinda calisir.",bodyStyle);GUILayout.EndScrollView();GUILayout.EndArea();
         }else if(state.phase==0){Panel(new Rect(45,125,470,545));GUILayout.BeginArea(new Rect(72,148,416,500));GUILayout.Label(localSlot<0?"BAGLANILIYOR":"MAC LOBISI",titleStyle);
+            if(host&&!practice){GUILayout.Label("PAYLASILACAK ODA KODU",bodyStyle);GUILayout.TextField(roomCode,GUILayout.Height(28));if(GUILayout.Button("KODU KOPYALA",GUILayout.Height(26)))GUIUtility.systemCopyBuffer=roomCode;GUILayout.Label(roomStatus,bodyStyle);}
             int ready=0;for(int i=0;i<4;i++){GUI.color=colors[i];GUILayout.Label((i+1)+"  "+(state.present[i]?state.names[i]+" / "+ArenaRoster.Get(state.characters[i]).name+(state.ready[i]?"  / HAZIR":"  / BEKLIYOR"):"Bos yer"),bodyStyle);if(state.present[i]&&state.ready[i])ready++;}GUI.color=Color.white;
-            GUILayout.Space(20);if(localSlot>=0&&GUILayout.Button(inputs[localSlot].ready?"HAZIR DEGILIM":"HAZIRIM",buttonStyle)){inputs[localSlot].ready=!inputs[localSlot].ready;if(host)state.ready[0]=inputs[0].ready;}
+            GUILayout.Space(8);if(localSlot>=0&&GUILayout.Button(inputs[localSlot].ready?"HAZIR DEGILIM":"HAZIRIM",buttonStyle)){inputs[localSlot].ready=!inputs[localSlot].ready;if(host)state.ready[0]=inputs[0].ready;}
             if(host){GUI.enabled=ready==4;if(GUILayout.Button("MACI BASLAT",buttonStyle))StartMatch();GUI.enabled=true;}
-            GUILayout.Space(16);GUILayout.Label("4 oyuncu hazir olunca host baslatir.\nWASD: hareket / Fare: kamera\nSol tik basili tut: sut gucu\nSag tik: kayma / Space: zipla",bodyStyle);
+            GUILayout.Space(8);GUILayout.Label("4 oyuncu hazir olunca host baslatir.\nWASD / Fare / Sol tik: sut / Sag tik: kay",bodyStyle);
             if(GUILayout.Button("ANA MENU",buttonStyle)){status="Lobiden ayrildin";Close();}GUILayout.EndArea();DrawRosterPicker();
         }else{
             for(int i=0;i<4;i++){GUI.color=colors[i];GUI.Box(new Rect(25+i*312,94,300,55),state.names[i]+"    "+(state.lives[i]>0?new string('|',state.lives[i]):"ELENDI"));}GUI.color=Color.white;
@@ -533,8 +601,8 @@ public class ArenaGame : MonoBehaviour {
         }
     }
     void Panel(Rect r){GUI.color=new Color(.035f,.065f,.10f,.95f);GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;}
-    void OnApplicationQuit(){wire?.Dispose();}
-    void OnDestroy(){wire?.Dispose();if(previewModel)ArenaRoster.DisposeVisual(previewModel);if(previewCamera)Destroy(previewCamera.gameObject);if(previewTexture){previewTexture.Release();Destroy(previewTexture);}}
+    void OnApplicationQuit(){gateway?.Dispose();wire?.Dispose();}
+    void OnDestroy(){EndIntro();if(wordmark)Destroy(wordmark);sounds?.Release();gateway?.Dispose();wire?.Dispose();if(previewModel)ArenaRoster.DisposeVisual(previewModel);if(previewCamera)Destroy(previewCamera.gameObject);if(previewTexture){previewTexture.Release();Destroy(previewTexture);}}
 }
 
 public class ArenaGoal : MonoBehaviour {
