@@ -160,7 +160,7 @@ public partial class ArenaGame
 
     bool ValidSnapshot(ArenaState s)
     {
-        if (s == null || s.arenaId < 0 || s.arenaId > SnowId || s.kind != "state-beach-v1" || s.you < 0 || s.you > 3 ||
+        if (s == null || s.arenaId < 0 || s.arenaId > SkyId || !FiniteVector(s.breeze) || s.breeze.sqrMagnitude>1.01f || s.kind != "state-beach-v1" || s.you < 0 || s.you > 3 ||
             !Four(s.positions) || !Four(s.angles) || !Four(s.slidePose) ||
             !Four(s.fallProgress) || !Four(s.kicking) || !Four(s.present) ||
             !Four(s.names) || !Four(s.kits) || !Four(s.characters) ||

@@ -44,7 +44,7 @@ public partial class ArenaGame
         bool server = args[index] == "host";
         matchTestActive = true;
         selectedCharacter = 10;
-        selectedArena = Array.IndexOf(args,"-snow")>=0 ? SnowId : Array.IndexOf(args,"-rain")>=0 ? RainId : 1;
+        selectedArena = Array.IndexOf(args,"-sky")>=0 ? SkyId : Array.IndexOf(args,"-snow")>=0 ? SnowId : Array.IndexOf(args,"-rain")>=0 ? RainId : 1;
         if (server) hostAddress = "127.0.0.1";
         else joinCode = args[index];
         Open(server);
@@ -52,12 +52,12 @@ public partial class ArenaGame
         float deadline = Time.realtimeSinceStartup + 85f;
         bool sawMovement = false, sawJump = false, sawSlide = false, sawCharge = false;
         bool sawGoal = false, uniqueKits = false, setShotFixture = false, sawFlight = false, sawKick = false;
-        bool winterSeen = false, placedDefender = false, sharedSlip=false, skidFixture=false;
+        bool skySeen=false, winterSeen = false, placedDefender = false, sharedSlip=false, skidFixture=false;
         float goalTime = -1;
         while (Time.realtimeSinceStartup < deadline) {
             yield return null;
             if (menu) {
-                if (!server && status.Contains("Mac iptal edildi") && sawGoal && sawMovement && sawJump && sawSlide && sawCharge && uniqueKits && sawFlight && sawKick && (selectedArena!=SnowId||winterSeen) && CheckMatchAudio(sharedSlip)) {
+                if (!server && status.Contains("Mac iptal edildi") && sawGoal && sawMovement && sawJump && sawSlide && sawCharge && uniqueKits && sawFlight && sawKick && (selectedArena!=SkyId||skySeen) && (selectedArena!=SnowId||winterSeen) && CheckMatchAudio(sharedSlip)) {
                     Debug.Log("MATCH_PLAYER_PASS client motion, actions, shared airborne shot, identical characters, goal restart and host exit");
                     Application.Quit(0);
                 } else {
@@ -72,6 +72,10 @@ public partial class ArenaGame
                 if (server) state.ready[0] = true;
                 if (server && Array.TrueForAll(state.ready, r => r)) StartMatch();
                 continue;
+            }
+            if(selectedArena==SkyId && !skySeen && shownArena==SkyId && state.arenaId==SkyId && sky && sky.gameObject.activeSelf && state.breeze.sqrMagnitude>.1f && state.phase==1) {
+                Debug.Log($"SKY_MATCH host wind received {state.breeze} passengers={sky.Passengers}");
+                skySeen=true;
             }
             if(selectedArena==SnowId && shownArena==SnowId && state.arenaId==SnowId && snow && snow.gameObject.activeSelf && snow.BreathCount>=4) {
                 if(!winterSeen) Debug.Log("SNOW_MATCH winter pitch and breath visible");
@@ -119,7 +123,7 @@ public partial class ArenaGame
                 sharedSlip |= RenderFallProgress(3)>.12f && state.arenaId==RainId && shownArena==RainId;
             }
             if (server && goalTime >= 0 && Time.time - goalTime > 2.5f) {
-                bool passed = uniqueKits && sawMovement && sawJump && sawSlide && sawCharge && sawGoal && sawKick && sawFlight && (selectedArena!=SnowId||winterSeen) && CheckMatchAudio(sharedSlip);
+                bool passed = uniqueKits && sawMovement && sawJump && sawSlide && sawCharge && sawGoal && sawKick && sawFlight && (selectedArena!=SkyId||skySeen) && (selectedArena!=SnowId||winterSeen) && CheckMatchAudio(sharedSlip);
                 Close();
                 if (passed) Debug.Log("MATCH_PLAYER_PASS host received three player inputs, applied client lofted shot and scored on goal trigger");
                 else Debug.LogError("MATCH_PLAYER_FAIL host checks " + sawMovement + "/" + sawJump + "/" + sawSlide + "/" + sawCharge + "/" + sawGoal + "/" + uniqueKits + "/" + sawKick + "/" + sawFlight);
@@ -136,7 +140,7 @@ public partial class ArenaGame
         int goals = sounds.PlayCount(MatchSound.Goal), hurts = sounds.PlayCount(MatchSound.Hurt);
         int kicks = sounds.PlayCount(MatchSound.Kick), hits = sounds.PlayCount(MatchSound.Tackle);
         bool wet=selectedArena==RainId;
-        int nets = sounds.PlayCount(MatchSound.Net), slides = sounds.PlayCount(wet?MatchSound.SlideHard:MatchSound.SlideSand);
+        int nets = sounds.PlayCount(MatchSound.Net), slides = sounds.PlayCount(wet||selectedArena==SkyId?MatchSound.SlideHard:MatchSound.SlideSand);
         if(wet)Debug.Log($"RAIN_MATCH slip={sharedSlip}");
         Debug.Log($"MATCH_AUDIO scorer={sounds.LastScorer} victim={sounds.LastVictim} goals={goals} cries={hurts} kicks={kicks} impacts={hits} nets={nets} slides={slides}");
         return sounds.LastScorer == 2 && sounds.LastVictim == 3 && goals == 1 && hurts == (wet?2:1) && (!wet||sharedSlip) &&

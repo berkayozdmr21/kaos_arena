@@ -44,6 +44,18 @@ Sahne ve efektler `ArenaSnow` dosyalarında, ortak geometri araçları `ArenaSce
 
 [Nefes buharı](docs/previews/Zirve-Nefes.png) · [Maç kamerası](docs/previews/Zirve-Gorus.png)
 
+### Uçuş / Balon
+
+![Uçuş / Balon](docs/previews/Ucus-Genel.png)
+
+Beşinci sahayı **UÇUŞ / BALON** seçeneğiyle açabilirsiniz. Dört sıcak hava balonu platforma on altı halatla bağlıdır. Her sepette sekiz seyirci vardır. Sahanın yükselme hissi için bulutlar ve vadi hareket eder. Kale ve bariyer çarpışmaları sabit kalır.
+
+Saha kenarındaki bayraklar yatay rüzgârın yönünü gösterir. `ArenaSky.WindAt` maç saatine göre esintiyi hesaplar. Kurucunun bilgisayarı bunu `ArenaState.breeze` ile herkese gönderir. `ArenaSky.Crosswind` yalnızca topun gidişine dik bileşeni uygular. Etki topun merkezi 38 cm'den yüksek olduğunda başlar, 1,95 m'de tam güce ulaşır. Yerden paslar ve dikey başlangıç atışı etkilenmez.
+
+Windows geliştirme sürümünde `-arenaSmoke -sky` ile saha geçişleri ve çift yönlü şut testi yapılır. Yerel ağ testi için `-arenaMatchTest host -sky` çalıştırıp günlükteki davet koduyla üç ayrı `-arenaMatchTest <oda-kodu> -sky` örneği başlatın. Her biri için ayrı `-logFile` seçin. `-arenaSkyCapture <boş-klasörün-tam-yolu>` seçeneği oyun içi tanıtım görüntülerini ve sesi kaydeder.
+
+[Seyirci sepeti](docs/previews/Ucus-Sepet.png) · [Havadan şut](docs/previews/Ucus-Sut.png)
+
 ## Karakterler ve testler
 
 15 futbolcu ortak fizik ve hareket kurallarını kullanır. Aynı karakteri seçen oyuncular farklı renklerde forma giyer. Ses ve açılış dosyaları `Assets/StreamingAssets` altındadır.

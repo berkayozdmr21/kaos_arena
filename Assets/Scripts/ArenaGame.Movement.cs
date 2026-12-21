@@ -303,6 +303,8 @@ public partial class ArenaGame
             var spinLift = Vector3.Cross(ball.angularVelocity, velocity) * .004f;
             velocity = (velocity + Vector3.ClampMagnitude(spinLift, 2.1f) * dt).normalized * velocity.magnitude;
         }
+        if(state.arenaId==SkyId)
+            velocity+=ArenaSky.Crosswind(state.breeze,velocity,ball.position.y)*dt;
         BallVelocity = velocity;
     }
 
