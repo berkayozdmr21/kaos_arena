@@ -44,7 +44,7 @@ public partial class ArenaGame
         bool server = args[index] == "host";
         matchTestActive = true;
         selectedCharacter = 10;
-        selectedArena = Array.IndexOf(args,"-rain")>=0 ? RainId : 1;
+        selectedArena = Array.IndexOf(args,"-snow")>=0 ? SnowId : Array.IndexOf(args,"-rain")>=0 ? RainId : 1;
         if (server) hostAddress = "127.0.0.1";
         else joinCode = args[index];
         Open(server);
@@ -52,12 +52,12 @@ public partial class ArenaGame
         float deadline = Time.realtimeSinceStartup + 85f;
         bool sawMovement = false, sawJump = false, sawSlide = false, sawCharge = false;
         bool sawGoal = false, uniqueKits = false, setShotFixture = false, sawFlight = false, sawKick = false;
-        bool placedDefender = false, sharedSlip=false, skidFixture=false;
+        bool winterSeen = false, placedDefender = false, sharedSlip=false, skidFixture=false;
         float goalTime = -1;
         while (Time.realtimeSinceStartup < deadline) {
             yield return null;
             if (menu) {
-                if (!server && status.Contains("Mac iptal edildi") && sawGoal && sawMovement && sawJump && sawSlide && sawCharge && uniqueKits && sawFlight && sawKick && CheckMatchAudio(sharedSlip)) {
+                if (!server && status.Contains("Mac iptal edildi") && sawGoal && sawMovement && sawJump && sawSlide && sawCharge && uniqueKits && sawFlight && sawKick && (selectedArena!=SnowId||winterSeen) && CheckMatchAudio(sharedSlip)) {
                     Debug.Log("MATCH_PLAYER_PASS client motion, actions, shared airborne shot, identical characters, goal restart and host exit");
                     Application.Quit(0);
                 } else {
@@ -72,6 +72,10 @@ public partial class ArenaGame
                 if (server) state.ready[0] = true;
                 if (server && Array.TrueForAll(state.ready, r => r)) StartMatch();
                 continue;
+            }
+            if(selectedArena==SnowId && shownArena==SnowId && state.arenaId==SnowId && snow && snow.gameObject.activeSelf && snow.BreathCount>=4) {
+                if(!winterSeen) Debug.Log("SNOW_MATCH winter pitch and breath visible");
+                winterSeen=true;
             }
             uniqueKits |= Array.TrueForAll(state.characters, id => id == 10)
                 && new System.Collections.Generic.HashSet<int>(state.kits).Count == 4;
@@ -115,7 +119,7 @@ public partial class ArenaGame
                 sharedSlip |= RenderFallProgress(3)>.12f && state.arenaId==RainId && shownArena==RainId;
             }
             if (server && goalTime >= 0 && Time.time - goalTime > 2.5f) {
-                bool passed = uniqueKits && sawMovement && sawJump && sawSlide && sawCharge && sawGoal && sawKick && sawFlight && CheckMatchAudio(sharedSlip);
+                bool passed = uniqueKits && sawMovement && sawJump && sawSlide && sawCharge && sawGoal && sawKick && sawFlight && (selectedArena!=SnowId||winterSeen) && CheckMatchAudio(sharedSlip);
                 Close();
                 if (passed) Debug.Log("MATCH_PLAYER_PASS host received three player inputs, applied client lofted shot and scored on goal trigger");
                 else Debug.LogError("MATCH_PLAYER_FAIL host checks " + sawMovement + "/" + sawJump + "/" + sawSlide + "/" + sawCharge + "/" + sawGoal + "/" + uniqueKits + "/" + sawKick + "/" + sawFlight);

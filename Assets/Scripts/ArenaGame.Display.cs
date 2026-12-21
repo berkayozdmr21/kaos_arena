@@ -69,7 +69,7 @@ public partial class ArenaGame {
         else GUI.Label(new Rect(28, 12, 480, 64), "KAOS / ARENA", titleStyle);
         bool showButton = menu || paused || state.phase != 1;
         GUI.Label(new Rect(showButton ? 741 : 935, 29, 270, 35),
-                  (shownArena == RainId ? "RIHTIM 03" : shownArena == 1 ? "SAHIL 02" : "MAHALLE 01") + "  /  PROTOTIP", bodyStyle);
+                  (shownArena == SnowId ? "ZİRVE 04" : shownArena == RainId ? "RIHTIM 03" : shownArena == 1 ? "SAHIL 02" : "MAHALLE 01") + "  /  PROTOTIP", bodyStyle);
         if (showButton && GUI.Button(new Rect(1015, 19, 237, 44),
             Screen.fullScreen ? "PENCEREYE GEÇ   F11" : "TAM EKRAN   F11", buttonStyle)
             && displayControls) SetDisplayMode(!Screen.fullScreen);

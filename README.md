@@ -32,6 +32,18 @@ Windows test sürümünde `-batchmode -nographics -arenaSmoke -rain` ile saha te
 
 [Kayma animasyonu](docs/previews/Rihtim-Kayma.png) · [Tribünden görünüm](docs/previews/Rihtim-Tribun.png)
 
+### Zirve / Kar
+
+![Zirve / Kar](docs/previews/Zirve-Genel.png)
+
+**ZİRVE / KAR** dördüncü sahadır. Karla kaplı bu sahayı antrenman veya dört kişilik lobi için seçebilirsiniz. Kurucu saha seçimini, koşu hızını ve topun fizik kurallarını yönetir. Her oyuncu aynı Windows sürümünü kullanmalıdır.
+
+Zirve'de azami koşu hızı 5,8 m/s yerine 4,64 m/s olur. Topun yuvarlanma direnci ve havadaki sürüklenmesi artar. Turuncu top ve mavi saha çizgileri yalnızca Zirve'de kullanılır. Oyuncuların nefesi ağız hareketini takip eder. Ayak ve top izleri yaklaşık dokuz saniyede kaybolur. Maç kamerasında sis, genel görünümden daha yoğundur.
+
+Sahne ve efektler `ArenaSnow` dosyalarında, ortak geometri araçları `ArenaScenery.cs` içindedir. `ArenaGame.Movement.cs` top ve oyuncu fiziğini yönetir. Windows testinde `-arenaSmoke -snow` saha kontrollerini, `-arenaMatchTest host -snow` ile üç ayrı `-arenaMatchTest <oda-kodu> -snow` yerel bağlantı testini başlatır. Her süreçte ayrı `-logFile` kullanın. Geliştirme sürümünde `-arenaSnowCapture <boş-klasörün-tam-yolu>` ile oyun içi tanıtım kaydı alınabilir.
+
+[Nefes buharı](docs/previews/Zirve-Nefes.png) · [Maç kamerası](docs/previews/Zirve-Gorus.png)
+
 ## Karakterler ve testler
 
 15 futbolcu ortak fizik ve hareket kurallarını kullanır. Aynı karakteri seçen oyuncular farklı renklerde forma giyer. Ses ve açılış dosyaları `Assets/StreamingAssets` altındadır.

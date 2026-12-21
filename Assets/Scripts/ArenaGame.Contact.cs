@@ -57,7 +57,7 @@ public partial class ArenaGame
 
     void PlaySlideSound(int slot)
     {
-        EmitContact(state.arenaId == 1 ? MatchSound.SlideSand : MatchSound.SlideHard,
+        EmitContact((state.arenaId == 1 || state.arenaId == SnowId) ? MatchSound.SlideSand : MatchSound.SlideHard,
             slot, avatars[slot].position, .86f);
     }
 
@@ -79,7 +79,7 @@ public partial class ArenaGame
         int slot = -1;
         var surface = impact.collider;
         if (surface == pitchSurface)
-            kind = state.arenaId == 1 ? MatchSound.BounceSand : MatchSound.BounceHard;
+            kind = (state.arenaId == 1 || state.arenaId == SnowId) ? MatchSound.BounceSand : MatchSound.BounceHard;
         else if (surface is CharacterController player) {
             slot = Array.IndexOf(controllers, player);
             if (slot < 0 || (lastTouch == slot && Time.fixedTimeAsDouble - lastTouchTime < .12)) return;
@@ -170,7 +170,7 @@ public partial class ArenaGame
         Require(sounds.PlayCount(MatchSound.Kick) >= 4 && sounds.PlayCount(MatchSound.Header) > 0 &&
             sounds.PlayCount(MatchSound.Dribble) > 0 && sounds.PlayCount(MatchSound.SlideBall) > 0,
             "Charged kick, header, dribble and sliding clearance produce contact audio");
-        var bounce = state.arenaId == 1 ? MatchSound.BounceSand : MatchSound.BounceHard;
+        var bounce = (state.arenaId == 1 || state.arenaId == SnowId) ? MatchSound.BounceSand : MatchSound.BounceHard;
         Require(sounds.PlayCount(bounce) > 0, "A physical pitch bounce produces the selected surface sound");
         int old = sounds.PlayCount(MatchSound.Kick);
         PlayBall(0, new ArenaInput { shot = true }, false);

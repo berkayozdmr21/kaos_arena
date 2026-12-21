@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Rıhtım is scenery only. All football collisions use ArenaGame's shared pitch.
-public sealed partial class ArenaRain : MonoBehaviour {
+public sealed partial class ArenaRain : ArenaScenery {
     static readonly Vector2[] pools={new Vector2(5,3),new Vector2(-3,5),new Vector2(-5,-3),new Vector2(3,-5),
         new Vector2(10,-2),new Vector2(2,10),new Vector2(-10,2),new Vector2(-2,-10)};
     public static bool WaterAt(Vector3 p) {
@@ -19,50 +19,8 @@ public sealed partial class ArenaRain : MonoBehaviour {
         return false;
     }
 
-    Renderer court,baseDeck;
-    Camera view;
-    Light sun;
-    readonly List<GameObject> oldObjects=new List<GameObject>();
-    readonly List<UnityEngine.Object> resources=new List<UnityEngine.Object>();
-    readonly Dictionary<Material,List<CombineInstance>> batch=new Dictionary<Material,List<CombineInstance>>();
-    readonly System.Random random=new System.Random(203);
-    Color ambient,fog,sunColor,background;
-    Quaternion sunRotation;
-    float density,brightness;
-    CameraClearFlags flags;
-    Mesh box,sphere;
     Material steel,wall,iron,teal,orange,gold,ivory,ice,glass,turf,water,deck,navy,blue;
     AudioSource patter;
-    float R(float lo,float hi)=>Mathf.Lerp(lo,hi,(float)random.NextDouble());
-    T Own<T>(T resource) where T:UnityEngine.Object {resources.Add(resource);return resource;}
-    static Color Hex(int rgb)=>new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
-    Material Paint(int rgb,float light=0,float shine=.12f) {
-        var m=Own(new Material(Shader.Find("Standard")));
-        m.color=Hex(rgb);m.SetFloat("_Glossiness",shine);
-        if(light>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",Hex(rgb)*light);}
-        return m;
-    }
-    Mesh Primitive(PrimitiveType kind){
-        var obj=GameObject.CreatePrimitive(kind);obj.SetActive(false);
-        var mesh=obj.GetComponent<MeshFilter>().sharedMesh;Destroy(obj);return mesh;
-    }
-    void Add(Mesh mesh,Vector3 p,Vector3 size,Quaternion rot,Material mat){
-        if(!batch.TryGetValue(mat,out var group))batch[mat]=group=new List<CombineInstance>();
-        group.Add(new CombineInstance{mesh=mesh,transform=Matrix4x4.TRS(p,rot,size)});
-    }
-    void Box(Vector3 p,float x,float y,float z,Material mat,float yaw=0,float tilt=0)=>
-        Add(box,p,new Vector3(x,y,z),Quaternion.Euler(tilt,yaw,0),mat);
-    void Beam(Vector3 a,Vector3 b,float width,Material mat) {
-        var d=b-a;
-        Add(box,(a+b)/2,new Vector3(width,width,d.magnitude),Quaternion.LookRotation(d,Mathf.Abs(d.normalized.y)>.99f?Vector3.right:Vector3.up),mat);
-    }
-    MeshRenderer Part(string label,Mesh mesh,Material mat) {
-        var obj=new GameObject(label);obj.transform.SetParent(transform,false);
-        obj.AddComponent<MeshFilter>().sharedMesh=mesh;
-        var renderer=obj.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial=mat;renderer.shadowCastingMode=ShadowCastingMode.Off;
-        return renderer;
-    }
     void Sign(string text,Vector3 position,float size,float yaw,Color tint){
         var obj=new GameObject("Harbour sign");obj.transform.SetParent(transform,false);
         obj.transform.SetPositionAndRotation(position,Quaternion.Euler(0,yaw,0));
@@ -71,11 +29,7 @@ public sealed partial class ArenaRain : MonoBehaviour {
         type.color=tint;obj.GetComponent<Renderer>().sharedMaterial=type.font.material;
     }
     public void Build(Renderer field,Renderer foundation,Camera camera){
-        court=field;baseDeck=foundation;view=camera;
-        sun=GameObject.Find("Warm evening light").GetComponent<Light>();
-        foreach(var obj in FindObjectsByType<Transform>(FindObjectsSortMode.None))
-            if(obj.name=="Floodlight mast"||obj.name=="Floodlight"||obj.name=="KAOS  /  ARENA")oldObjects.Add(obj.gameObject);
-        box=Primitive(PrimitiveType.Cube);sphere=Primitive(PrimitiveType.Sphere);
+        Init(field,foundation,camera);
         steel=Paint(0x334867);wall=Paint(0x192c43);iron=Paint(0x10192b);navy=Paint(0x08152a);
         teal=Paint(0x16c9d0,.68f);orange=Paint(0xff5232,.69f);gold=Paint(0xffab37,.76f);
         ivory=Paint(0xe8faff,.65f);ice=Paint(0x82ddff,.52f);glass=Paint(0x41608a,.46f);
@@ -85,20 +39,11 @@ public sealed partial class ArenaRain : MonoBehaviour {
         Harbour();
         Terrace(-1);Terrace(1);
         LightsAndBoards();
-        foreach(var pair in batch){
-            var mesh=Own(new Mesh{name="Harbour batch",indexFormat=IndexFormat.UInt32});
-            mesh.CombineMeshes(pair.Value.ToArray(),true,true);
-            Part("Rıhtım",mesh,pair.Key);
-        }
-        batch.Clear();
+        Combine("Rıhtım");
         BuildWeather();
     }
     public void Enter(){
-        gameObject.SetActive(true);
-        foreach(var obj in oldObjects)obj.SetActive(false);
-        ambient=RenderSettings.ambientLight;fog=RenderSettings.fogColor;density=RenderSettings.fogDensity;
-        sunRotation=sun.transform.rotation;sunColor=sun.color;brightness=sun.intensity;
-        background=view.backgroundColor;flags=view.clearFlags;
+        Show();
         view.backgroundColor=Hex(0x172848);view.clearFlags=CameraClearFlags.SolidColor;
         RenderSettings.ambientLight=Hex(0x7086a3);RenderSettings.fogColor=Hex(0x172848);RenderSettings.fogDensity=.014f;
         sun.color=Hex(0xc1e0ff);sun.intensity=.83f;sun.transform.rotation=Quaternion.Euler(62,31,0);
@@ -108,13 +53,8 @@ public sealed partial class ArenaRain : MonoBehaviour {
     }
     public void Leave(){
         if(patter)patter.Stop();
-        foreach(var obj in oldObjects)obj.SetActive(true);
-        RenderSettings.ambientLight=ambient;RenderSettings.fogColor=fog;RenderSettings.fogDensity=density;
-        sun.intensity=brightness;sun.color=sunColor;sun.transform.rotation=sunRotation;
-        view.clearFlags=flags;view.backgroundColor=background;
-        gameObject.SetActive(false);
+        Hide();
     }
-    void OnDestroy(){foreach(var res in resources)if(res)Destroy(res);}
     void Harbour(){
         // Red suspension bridge across the channel, behind the northern goal pair.
         Box(new Vector3(0,4.5f,42),164,.62f,3,steel);

@@ -5,24 +5,6 @@ public sealed partial class ArenaRain {
     readonly List<Transform> fans=new List<Transform>();
     public int Fans {get;private set;}
     Mesh rounded,umbrella;
-    Mesh Round(int sides,bool canopy) {
-        var v=new List<Vector3>();var idx=new List<int>();
-        int rings=canopy?2:5;
-        for(int j=0;j<=rings;j++){
-            float a=Mathf.PI*j/rings;
-            float r=canopy?(j==0?0:j==1?.34f:.52f):.5f*Mathf.Sin(a);
-            float y=canopy?(j==0?.4f:j==1?.29f:.06f):.5f*Mathf.Cos(a);
-            for(int k=0;k<sides;k++){
-                float t=2*Mathf.PI*k/sides;
-                v.Add(new Vector3(Mathf.Cos(t)*r,y,Mathf.Sin(t)*r));
-                if(j==0)continue;
-                int m=(j-1)*sides+k,n=(j-1)*sides+(k+1)%sides;
-                idx.AddRange(new[]{m,n,m+sides,n,n+sides,m+sides});
-                if(canopy)idx.AddRange(new[]{m+sides,n,m,m+sides,n+sides,n});
-            }
-        }
-        var mesh=Own(new Mesh());mesh.SetVertices(v);mesh.SetTriangles(idx,0);mesh.RecalculateNormals();return mesh;
-    }
     void Terrace(int sign) {
         if(!rounded){rounded=Round(8,false);umbrella=Round(10,true);}
         var coats=new[]{orange,teal,gold,blue,ivory,Paint(0xe74974,.24f),Paint(0x7967f0,.3f),Paint(0x34ba8b,.26f)};

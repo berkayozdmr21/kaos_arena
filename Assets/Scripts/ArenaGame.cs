@@ -60,12 +60,15 @@ public partial class ArenaGame : MonoBehaviour {
     string playerName = "Oyuncu", status = "Ilk saha / Windows test surumu";
     GUIStyle titleStyle, bodyStyle, buttonStyle;
 
+    const int SnowId=3;
+    ArenaSnow snow;
     int selectedArena,shownArena=-1; ArenaBeach beach; readonly List<GameObject> neighborhood=new List<GameObject>();
     void ApplyArena(int id){
-        id=Mathf.Clamp(id,0,RainId);
+        id=Mathf.Clamp(id,0,SnowId);
         if(shownArena==id)return;
         if(shownArena==1 && beach){beach.RestoreAtmosphere();beach.gameObject.SetActive(false);}
         if(shownArena==RainId && rain)rain.Leave();
+        if(shownArena==SnowId && snow)snow.Leave();
         shownArena=id;
         foreach(var o in neighborhood)if(o)o.SetActive(id==0);
         var court=pitchSurface.GetComponent<Renderer>();
@@ -85,6 +88,13 @@ public partial class ArenaGame : MonoBehaviour {
             }
             rain.Enter();
         }
+        if(id==SnowId){
+            if(!snow){
+                snow=new GameObject("Zirve / Alpine village").AddComponent<ArenaSnow>();
+                snow.Build(court,f.GetComponent<Renderer>(),cam,ball.GetComponent<Renderer>());
+            }
+            snow.Enter();
+        }
         SetPitchContact(id);
     }
     ArenaGateway gateway;string roomCode="",roomKey="",roomStatus="",joinCode="",hostAddress="";bool advancedConnection;Vector2 connectionScroll;
@@ -101,6 +111,8 @@ public partial class ArenaGame : MonoBehaviour {
         var args=Environment.GetCommandLineArgs();
         ConfigureDisplay(args);
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
+        int snowIndex=Array.IndexOf(args,"-arenaSnowCapture");
+        if(snowIndex>=0&&snowIndex+1<args.Length){yield return SnowCapture(args[snowIndex+1]);yield break;}
         int rainIndex=Array.IndexOf(args,"-arenaRainCapture");
         if(rainIndex>=0){yield return RainCapture(args[rainIndex+1]);yield break;}
         int introIndex = Array.IndexOf(args, "-arenaIntroCapture");
@@ -124,7 +136,7 @@ public partial class ArenaGame : MonoBehaviour {
         }
 #endif
         if(Array.IndexOf(args,"-arenaCapture")>=0){
-            selectedArena=Array.IndexOf(args,"-rain")>=0?RainId:Array.IndexOf(args,"-beach")>=0?1:0;Open(true,true);StartMatch();yield return null;
+            selectedArena=Array.IndexOf(args,"-snow")>=0?SnowId:Array.IndexOf(args,"-rain")>=0?RainId:Array.IndexOf(args,"-beach")>=0?1:0;Open(true,true);StartMatch();yield return null;
             CaptureView("arena-preview.png",new Vector3(21,23,-25),Vector3.zero);
             if(beach){beach.Animate(4);beach.Burst();yield return new WaitForSeconds(.65f);CaptureView("beach-sea-preview.png",new Vector3(-17,8,-17),new Vector3(17,0,3));}
             CaptureView("goal-preview.png",corners[0]-corners[0].normalized*6+Vector3.up*3,corners[0]+Vector3.up);
@@ -151,7 +163,7 @@ public partial class ArenaGame : MonoBehaviour {
             RunReplicationChecks();
             CheckAnimationPoses();
         }catch(Exception e){Debug.LogError("ARENA_SMOKE_FAIL: "+e);Application.Quit(1);yield break;}
-        selectedArena=Array.IndexOf(args,"-rain")>=0?RainId:Array.IndexOf(args,"-beach")>=0?1:0;Open(true,true);StartMatch();
+        selectedArena=Array.IndexOf(args,"-snow")>=0?SnowId:Array.IndexOf(args,"-rain")>=0?RainId:Array.IndexOf(args,"-beach")>=0?1:0;Open(true,true);StartMatch();
         inputs[0].x=1;inputs[0].jump=inputs[0].slide=inputs[0].shot=true;
         yield return new WaitForFixedUpdate();
         Require(state.holding&&ball.isKinematic,"Kickoff held before release");
@@ -164,6 +176,7 @@ public partial class ArenaGame : MonoBehaviour {
             ValidateMovementPhysics();
             CheckContactAudio();
             if(selectedArena==RainId)CheckRain();
+            if(selectedArena==SnowId)CheckSnow();
             // Exercise the authoritative tackle path, including protection against repeated hits.
             controllers[0].enabled=false;avatars[0].position=new Vector3(0,.08f,0);controllers[0].enabled=true;
             controllers[1].enabled=false;avatars[1].position=new Vector3(0,.08f,.7f);controllers[1].enabled=true;
@@ -210,6 +223,7 @@ public partial class ArenaGame : MonoBehaviour {
     }
     void CaptureView(string name,Vector3 from,Vector3 target){
         cam.transform.position=from;cam.transform.LookAt(target);
+        if(shownArena==SnowId && snow)snow.UpdateView();
         var rt=new RenderTexture(1280,720,24);var previous=RenderTexture.active;
         cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
         var texture=new Texture2D(1280,720,TextureFormat.RGB24,false);texture.ReadPixels(new Rect(0,0,1280,720),0,0);texture.Apply();
@@ -498,10 +512,21 @@ public partial class ArenaGame : MonoBehaviour {
             if(shownCharacter[i]!=state.characters[i]||shownKit[i]!=state.kits[i])RebuildCharacter(i,state.characters[i],state.kits[i]);
             if(!host)PresentRemotePlayer(i);
             AnimateFootballer(i, Time.deltaTime);
-            labels[i].text=state.names[i];labels[i].transform.rotation=cam.transform.rotation;
+            labels[i].text=state.names[i];
+            labels[i].GetComponent<Renderer>().enabled=shownArena!=SnowId || Vector3.SqrMagnitude(cam.transform.position-avatars[i].position)<18*18;
+            labels[i].transform.rotation=cam.transform.rotation;
         }
         if(!host&&!menu&&localSlot>=0)PresentRemoteBall();
         WetSpray();
+        if(shownArena==SnowId) {
+            snow.SetVisibility(!menu && state.phase==1 && localSlot>=0 && (state.lives[localSlot]>0 || watched!=4));
+            for(int i=0;i<4;i++){
+                var rig=poseRigs[i];
+                if(!avatars[i].gameObject.activeSelf || rig==null || !rig.mouth)continue;
+                snow.Breathe(i,rig.mouth,rig.head.forward,rig.velocity,avatars[i].position,Time.deltaTime);
+            }
+            if(!menu && state.phase==1)snow.Roll(ball.position);
+        }
     }
     void CancelCharge(){charging=false;charge=shotLift=0;}
     float FallProgress(int i){return Time.time<downUntil[i]?Mathf.Clamp01(1-(downUntil[i]-Time.time)/FallDuration):-1;}
@@ -585,28 +610,31 @@ public partial class ArenaGame : MonoBehaviour {
     void LateUpdate() {
         UpdateImpactCamera();
         Vector3 target, desired;
-        if(menu||state.phase==0||localSlot<0){target=Vector3.zero;desired=new Vector3(22,24,-26);if(shownArena==RainId){target=new Vector3(-4,1.6f,2);desired=new Vector3(3,11,-18);}}
+        if(menu||state.phase==0||localSlot<0){target=Vector3.zero;desired=new Vector3(22,24,-26);if(shownArena==RainId){target=new Vector3(-4,1.6f,2);desired=new Vector3(3,11,-18);}else if(shownArena==SnowId){target=new Vector3(0,1.6f,0);desired=new Vector3(-8,10,-15);}}
         else {
             int slot=localSlot;bool spectator=state.lives[slot]<=0;
             if(spectator){slot=watched;if(slot<4&&state.lives[slot]<=0){for(int n=0;n<4;n++)if(state.lives[n]>0){slot=n;break;}}}
-            if(spectator&&watched==4){target=Vector3.zero;desired=shownArena==RainId?new Vector3(-7,22,-17):new Vector3(0,22,-21);}
-            else {target=avatars[slot].position+Vector3.up*1.4f;float angle=spectator?avatars[slot].eulerAngles.y:yaw;desired=shownArena==RainId ? target+Quaternion.Euler(Mathf.Min(66,pitch+4),angle,0)*new Vector3(0,0,-6.25f)
+            if(spectator&&watched==4){target=Vector3.zero;desired=shownArena==SnowId?new Vector3(16,19,-8):shownArena==RainId?new Vector3(-7,22,-17):new Vector3(0,22,-21);}
+            else {target=avatars[slot].position+Vector3.up*1.4f;float angle=spectator?avatars[slot].eulerAngles.y:yaw;if(shownArena==SnowId) target+=Quaternion.Euler(0,angle,0)*Vector3.right*1.02f;
+                desired=shownArena==SnowId ? target+Quaternion.Euler(Mathf.Min(67,pitch+15),angle,0)*new Vector3(1.92f,0,-5.2f)
+                    :shownArena==RainId ? target+Quaternion.Euler(Mathf.Min(66,pitch+4),angle,0)*new Vector3(0,0,-6.25f)
                     :target+Quaternion.Euler(pitch,angle,0)*new Vector3(0,0,-5.6f);
                 if(Physics.Linecast(target,desired,out var hit)&&hit.collider.gameObject!=avatars[slot].gameObject)desired=hit.point+(target-hit.point).normalized*.2f;}
         }
         cam.transform.position=Vector3.Lerp(cam.transform.position,desired,1-Mathf.Exp(-8*Time.deltaTime));cam.transform.LookAt(target);
+        if(shownArena==SnowId && snow)snow.UpdateView();
     }
     void OnGUI() {
         if (DrawIntro()) return;
         if(titleStyle==null){titleStyle=new GUIStyle(GUI.skin.label){fontSize=38,fontStyle=FontStyle.Bold};bodyStyle=new GUIStyle(GUI.skin.label){fontSize=17,wordWrap=true};buttonStyle=new GUIStyle(GUI.skin.button){fontSize=19,fixedHeight=44};}
         DrawDisplayHeader();
         if(menu){Panel(new Rect(45,125,470,545));GUILayout.BeginArea(new Rect(72,148,416,500));connectionScroll=GUILayout.BeginScrollView(connectionScroll);GUILayout.Label("DORT KALE. TEK KAZANAN.",bodyStyle);GUILayout.Space(20);GUILayout.Label("Oyuncu adi (10 karakter)",bodyStyle);playerName=GUILayout.TextField(playerName,10,GUILayout.Height(34));GUILayout.Space(12);
-            GUILayout.Label("SAHA SECIMI",bodyStyle);selectedArena=GUILayout.SelectionGrid(selectedArena,new[]{"MAHALLE","SAHİL / KUM","RIHTIM / YAĞMUR"},3,GUILayout.Height(32));
+            GUILayout.Label("SAHA SEÇİMİ",bodyStyle);selectedArena=GUILayout.SelectionGrid(selectedArena,new[]{"MAHALLE","SAHİL / KUM","RIHTIM / YAĞMUR","ZİRVE / KAR"},2,GUILayout.Height(56));
             if(GUILayout.Button("LOBI OLUSTUR",buttonStyle))Open(true);
             GUILayout.Space(12);GUILayout.Label("ARKADASININ ODA KODU",bodyStyle);joinCode=GUILayout.TextField(joinCode,64,GUILayout.Height(30));
             if(GUILayout.Button("LOBIYE KATIL",buttonStyle))Open(false);
             GUILayout.Space(12);if(GUILayout.Button("ANTRENMAN  •  3 BOT",buttonStyle))Open(true,true);
-            GUILayout.Space(12);GUILayout.Label(selectedArena==RainId && status=="Ilk saha / Windows test surumu"?"Islak zeminde ani dönüşlere dikkat!":status,bodyStyle);advancedConnection=GUILayout.Toggle(advancedConnection,"Gelismis: host adresini elle gir");if(advancedConnection){GUILayout.Label("Genel IPv4 / TCP 7777 (istege bagli)",bodyStyle);hostAddress=GUILayout.TextField(hostAddress,45,GUILayout.Height(28));}
+            GUILayout.Space(12);GUILayout.Label(selectedArena==SnowId && status=="Ilk saha / Windows test surumu"?"Kar koşuyu ve topu yavaşlatır. Siste turuncu topu takip et.":selectedArena==RainId && status=="Ilk saha / Windows test surumu"?"Islak zeminde ani dönüşlere dikkat!":status,bodyStyle);advancedConnection=GUILayout.Toggle(advancedConnection,"Gelismis: host adresini elle gir");if(advancedConnection){GUILayout.Label("Genel IPv4 / TCP 7777 (istege bagli)",bodyStyle);hostAddress=GUILayout.TextField(hostAddress,45,GUILayout.Height(28));}
             GUILayout.Label("Sunucu oyunu kuranin bilgisayarinda calisir.",bodyStyle);GUILayout.EndScrollView();GUILayout.EndArea();
         }else if(state.phase==0){Panel(new Rect(45,125,470,545));GUILayout.BeginArea(new Rect(72,148,416,500));GUILayout.Label(localSlot<0?"BAGLANILIYOR":"MAC LOBISI",titleStyle);
             if(host&&!practice){GUILayout.Label("PAYLASILACAK ODA KODU",bodyStyle);GUILayout.TextField(roomCode,GUILayout.Height(28));if(GUILayout.Button("KODU KOPYALA",GUILayout.Height(26)))GUIUtility.systemCopyBuffer=roomCode;GUILayout.Label(roomStatus,bodyStyle);}
@@ -628,7 +656,7 @@ public partial class ArenaGame : MonoBehaviour {
     }
     void Panel(Rect r){GUI.color=new Color(.035f,.065f,.10f,.95f);GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;}
     void OnApplicationQuit(){gateway?.Dispose();wire?.Dispose();}
-    void OnDestroy(){if(rain)Destroy(rain.gameObject);EndIntro();if(wordmark)Destroy(wordmark);sounds?.Release();gateway?.Dispose();wire?.Dispose();if(previewModel)ArenaRoster.DisposeVisual(previewModel);if(previewCamera)Destroy(previewCamera.gameObject);if(previewTexture){previewTexture.Release();Destroy(previewTexture);}}
+    void OnDestroy(){if(snow)Destroy(snow.gameObject);if(rain)Destroy(rain.gameObject);EndIntro();if(wordmark)Destroy(wordmark);sounds?.Release();gateway?.Dispose();wire?.Dispose();if(previewModel)ArenaRoster.DisposeVisual(previewModel);if(previewCamera)Destroy(previewCamera.gameObject);if(previewTexture){previewTexture.Release();Destroy(previewTexture);}}
 }
 
 public class ArenaGoal : MonoBehaviour {

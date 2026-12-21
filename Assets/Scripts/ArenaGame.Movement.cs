@@ -8,12 +8,13 @@ using PhysicMaterialCombine = UnityEngine.PhysicsMaterialCombine;
 public partial class ArenaGame
 {
     const float RunSpeed = 5.8f;
+    float SurfaceSpeed => state.arenaId==SnowId ? RunSpeed*.8f : RunSpeed;
     const float BallRadius = .23f;
     readonly Vector3[] groundVelocity = new Vector3[4];
     readonly Vector3[] stepVelocity = new Vector3[4];
     readonly bool[] usedSlideTouch = new bool[4], usedHeader = new bool[4];
     MeshCollider pitchSurface;
-    PhysicMaterial courtContact, sandContact, wetContact;
+    PhysicMaterial courtContact, sandContact, wetContact, snowContact;
     int contactSurface = -1;
     float dribbleCooldown;
 
@@ -39,6 +40,10 @@ public partial class ArenaGame
                 bounciness = .58f, bounceCombine = PhysicMaterialCombine.Minimum,
                 dynamicFriction = .44f, staticFriction = .55f
             };
+            snowContact = new PhysicMaterial("Packed snow") {
+                bounciness = .28f, bounceCombine = PhysicMaterialCombine.Minimum,
+                dynamicFriction = .55f, staticFriction = .61f
+            };
             wetContact = new PhysicMaterial("Wet court") {
                 bounciness = .46f, bounceCombine = PhysicMaterialCombine.Minimum,
                 dynamicFriction = .21f, staticFriction = .27f
@@ -48,7 +53,7 @@ public partial class ArenaGame
                 dynamicFriction = .68f, staticFriction = .72f
             };
         }
-        pitchSurface.sharedMaterial = arena == RainId ? wetContact : arena == 1 ? sandContact : courtContact;
+        pitchSurface.sharedMaterial = arena == SnowId ? snowContact : arena == RainId ? wetContact : arena == 1 ? sandContact : courtContact;
         contactSurface = arena;
     }
 
@@ -115,23 +120,23 @@ public partial class ArenaGame
         if (sliding)
         {
             float remaining = Mathf.Clamp01((slideUntil[slot] - Time.time) / SlideDuration);
-            float slideSpeed = RunSpeed * Mathf.Lerp(.65f, 1.9f, remaining);
+            float slideSpeed = SurfaceSpeed * Mathf.Lerp(.65f, 1.9f, remaining);
             // Contact takes momentum out of the slide as the tackler braces.
             if (slideHits[slot] != 0) slideSpeed = Mathf.Min(slideSpeed, 1.65f * remaining);
             groundVelocity[slot] = slideDirection[slot] * slideSpeed;
         }
         else
         {
-            float tractionStep=dt;
+            float tractionStep=state.arenaId==SnowId && grounded ? dt*.74f : dt;
             if (state.arenaId==RainId && grounded && vertical[slot]<=0) {
                 if(WetFooting(slot,input,wish,dt))return;
                 tractionStep *= inWater[slot] ? .61f : .77f;
             }
-            groundVelocity[slot] = NextRunVelocity(groundVelocity[slot], wish * RunSpeed, grounded, tractionStep);
+            groundVelocity[slot] = NextRunVelocity(groundVelocity[slot], wish * SurfaceSpeed, grounded, tractionStep);
         }
 
         if (grounded && !sliding && vertical[slot] <= 0 && !input.shot && !ball.isKinematic)
-            TouchRunningBall(slot, groundVelocity[slot], wish * RunSpeed, dt);
+            TouchRunningBall(slot, groundVelocity[slot], wish * SurfaceSpeed, dt);
         Vector3 before = avatars[slot].position;
         MoveOnPitch(slot, groundVelocity[slot] + Vector3.up * vertical[slot], dt);
         if (sliding) CheckSlideHits(slot, before, avatars[slot].position);
@@ -272,7 +277,7 @@ public partial class ArenaGame
         if (ball.IsSleeping()) return;
         Vector3 velocity = BallVelocity;
         // Quadratic drag remains gentle at passing speed and increases on a hard shot.
-        velocity /= 1f + .012f * velocity.magnitude * dt;
+        velocity /= 1f + (state.arenaId==SnowId ? .017f : .012f) * velocity.magnitude * dt;
         var surfaceRay = new Ray(ball.position, Vector3.down);
         if (Mathf.Abs(velocity.y) < .55f && pitchSurface.Raycast(surfaceRay, out var surfaceHit, BallRadius + .025f))
         {
@@ -282,7 +287,7 @@ public partial class ArenaGame
                 ball.Sleep();
                 return;
             }
-            float resistance = state.arenaId == RainId ? (ArenaRain.WaterAt(ball.position) ? 2.2f : .60f)
+            float resistance = state.arenaId == SnowId ? 2.40f : state.arenaId == RainId ? (ArenaRain.WaterAt(ball.position) ? 2.2f : .60f)
                 : state.arenaId == 1 ? 1.55f : .85f;
             Vector3 planar = Vector3.ProjectOnPlane(velocity, Vector3.up);
             var rollingVelocity = Vector3.MoveTowards(planar, Vector3.zero, resistance * dt);
@@ -326,26 +331,26 @@ public partial class ArenaGame
             Require(controller.isGrounded, "Contact with the pitch persists across simulation ticks");
             contact.z = 1;
             StepPlayer(slot, contact, dt);
-            Require(stepVelocity[slot].z > .05f && stepVelocity[slot].z < RunSpeed * .3f, "Standing start gains speed gradually");
+            Require(stepVelocity[slot].z > .05f && stepVelocity[slot].z < SurfaceSpeed * .3f, "Standing start gains speed gradually");
             for (int n = 0; n < 18; n++) StepPlayer(slot, contact, dt);
-            Require(Mathf.Abs(stepVelocity[slot].z - RunSpeed) < .12f, "All players use the shared running speed");
+            Require(Mathf.Abs(stepVelocity[slot].z - SurfaceSpeed) < .12f, "All players use the shared running speed");
             ValidateStrike(slot);
 
             ball.position = player.position + new Vector3(0, .23f, -.6f);
             BallVelocity = Vector3.zero;
-            TouchRunningBall(slot, stepVelocity[slot], Vector3.forward * RunSpeed, dt);
+            TouchRunningBall(slot, stepVelocity[slot], Vector3.forward * SurfaceSpeed, dt);
             Require(BallVelocity.sqrMagnitude < .001f, "A ball behind the runner stays free");
             ball.position = player.position + new Vector3(0, .23f, .68f);
-            TouchRunningBall(slot, stepVelocity[slot], Vector3.forward * RunSpeed, dt);
+            TouchRunningBall(slot, stepVelocity[slot], Vector3.forward * SurfaceSpeed, dt);
             Vector3 firstTouch = BallVelocity;
-            Require(firstTouch.z > RunSpeed && firstTouch.z < RunSpeed + 1.3f, "A running boot nudges the ball ahead of the next stride");
-            TouchRunningBall(slot, stepVelocity[slot], Vector3.forward * RunSpeed, dt);
+            Require(firstTouch.z > SurfaceSpeed && firstTouch.z < SurfaceSpeed + 1.3f, "A running boot nudges the ball ahead of the next stride");
+            TouchRunningBall(slot, stepVelocity[slot], Vector3.forward * SurfaceSpeed, dt);
             Require(BallVelocity == firstTouch, "A single dribble contact does not stack impulses");
 
             ball.position = Vector3.up * 4f;
             contact.z = 0;
             StepPlayer(slot, contact, dt);
-            Require(stepVelocity[slot].z > 0 && stepVelocity[slot].z < RunSpeed, "Releasing run brakes over several steps");
+            Require(stepVelocity[slot].z > 0 && stepVelocity[slot].z < SurfaceSpeed, "Releasing run brakes over several steps");
             for (int n = 0; n < 14; n++) StepPlayer(slot, contact, dt);
             Require(stepVelocity[slot].sqrMagnitude < .02f, "Braking comes to rest");
             contact.jump = true;
@@ -464,9 +469,14 @@ public partial class ArenaGame
         try
         {
             Physics.simulationMode = SimulationMode.Script;
+            int beforeBounce=state.arenaId;
             float court = MeasureBounce(0);
             float sand = MeasureBounce(1);
-            if(state.arenaId==RainId) {
+            if(beforeBounce==SnowId) {
+                float winter=MeasureBounce(SnowId);
+                Require(winter>BallRadius+.055f && winter<sand-.035f && winter<court-.22f,"Packed snow cushions the rebound");
+            }
+            if(beforeBounce==RainId) {
                 float wet=MeasureBounce(RainId);
                 Require(wet>sand+.06f && wet<court-.06f,"Wet ground restitution lies between hard court and packed sand");
             }
@@ -482,6 +492,8 @@ public partial class ArenaGame
 
     float MeasureBounce(int arena)
     {
+        int oldArena=state.arenaId;
+        state.arenaId=arena;
         SetPitchContact(arena);
         ball.position = new Vector3(2.7f, 2.3f, 2.4f);
         BallVelocity = ball.angularVelocity = Vector3.zero;
@@ -495,6 +507,7 @@ public partial class ArenaGame
             if (BallVelocity.y > 0) peak = Mathf.Max(peak, ball.position.y);
         }
         Debug.Log($"ARENA_BOUNCE arena={arena} peak={peak:F3}");
+        state.arenaId=oldArena;
         return peak;
     }
 
@@ -539,7 +552,7 @@ public partial class ArenaGame
             }
             Debug.Log(string.Format("DRIBBLE_TRACE arena={0} runner={1:F2}m rise={2:F3}m lead={3:F2}..{4:F2}m",
                 state.arenaId, player.position.x - start.x, highest - surface, minLead, largestLead));
-            Require(player.position.x > start.x + 12 && ball.position.x > start.x + 12.5f, "Actual physics advances the free ball and runner for 120 ticks");
+            Require(player.position.x > start.x + 12*(SurfaceSpeed/RunSpeed) && ball.position.x > start.x + 12.5f*(SurfaceSpeed/RunSpeed), "Actual physics advances the free ball and runner for 120 ticks");
             Require(highest - surface < .065f, "Running against a slow ball keeps both feet at pitch level");
             Require(minLead > .51f && largestLead < 2.7f && lastLead < 2.4f, "A running player keeps the free ball within playing distance without overtaking it");
         }

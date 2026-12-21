@@ -34,7 +34,7 @@ public partial class ArenaGame
         var location = Vector3.ProjectOnPlane(ball.position, Vector3.up);
         var flight = Vector3.ProjectOnPlane(BallVelocity, Vector3.up);
         float distance = Vector3.Distance(location, self);
-        var intercept = location + flight * Mathf.Clamp(distance / RunSpeed * .5f, 0, .55f);
+        var intercept = location + flight * Mathf.Clamp(distance / SurfaceSpeed * .5f, 0, .55f);
         intercept.x = Mathf.Clamp(intercept.x, -13f, 13f);
         intercept.z = Mathf.Clamp(intercept.z, -13f, 13f);
         int firstToBall = slot;
