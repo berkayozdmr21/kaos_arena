@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net6.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="UnityHostProbe.cs"/><Compile Include="../Assets/Scripts/ArenaRoomCode.cs"/><Compile Include="../Assets/Scripts/ArenaWire.cs"/></ItemGroup></Project>
