@@ -4,13 +4,15 @@ Dört kaleli futbol oyunu. Her oyuncu kendi kalesini korur. Üç gol yiyen eleni
 
 ## Oynanış
 
-[![Sahil ve Uçuş sahalarında kayarak müdahale, şut ve gol sevinci. Sesli videoyu açmak için tıklayın.](docs/previews/KaosArena-Oynanis.webp)](https://raw.githubusercontent.com/berkayozdmr21/kaos_arena/main/docs/previews/KaosArena-Mudahale-ve-Gol.mp4)
+[![Kaos Arena tanıtımı. Mahalle’de santra, Sahil’de kale savunması, Rıhtım’da yağmur, Zirve’de kar ve Uçuş’ta balonlar.](docs/previews/KaosArena-Tanitim.webp)](https://raw.githubusercontent.com/berkayozdmr21/kaos_arena/main/docs/previews/KaosArena-Oynanis-Tanitimi.mp4)
 
-**[Sesli oynanış videosunu izle](https://raw.githubusercontent.com/berkayozdmr21/kaos_arena/main/docs/previews/KaosArena-Mudahale-ve-Gol.mp4)** · 12 saniye · [MP4 dosyası](docs/previews/KaosArena-Mudahale-ve-Gol.mp4)
+**[Sesli tanıtım videosunu aç](https://raw.githubusercontent.com/berkayozdmr21/kaos_arena/main/docs/previews/KaosArena-Oynanis-Tanitimi.mp4)** · 40 saniye · 720p · [MP4 dosyası](docs/previews/KaosArena-Oynanis-Tanitimi.mp4)
 
-İki test maçından kesitlerde Ada Sahil’de, Atlas Uçuş’ta gol atıyor. Kayarak müdahale anındaki tepkileri ve gol sevinçlerini duymak için sesli videoyu açın.
+Mahalle’de top ortaya düştüğünde dört oyuncu da harekete geçer. Kendi kaleni koru, boşluk bulunca rakiplerinden birinin kalesine şut çek. Gol yersen top senin kalenden oyuna döner. Biri elendiğinde mücadele yeniden ortadan başlar.
 
-Ada’nın gol sevincini [Aimee Smith](https://opengameart.org/content/announcer-voice-pack-sports-female) seslendirdi. Kayıt [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) kapsamında düzenlendi. [Tüm seslendirmeler ve lisanslar](docs/previews/Oynanis-Ses-Kaynaklari.txt)
+Tanıtımda Mahalle ve Sahil’deki dört botlu maçlardan kesitler, Rıhtım’ın kaygan zemini, Zirve’nin karı ve balonlarla taşınan Uçuş sahası var. Görüntüler oyun içi kayıt kamerasıyla çekildi.
+
+[Seslendirmeler ve lisanslar](docs/previews/Oynanis-Ses-Kaynaklari.txt)
 
 ## Oyunu açma
 

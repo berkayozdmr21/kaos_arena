@@ -38,3 +38,8 @@ Gol tezahüratlarının Türkçe telaffuza yaklaşması için her iki sanatçın
 kayıtlarında ünlü geçişi kısaltıldı, ‘o’ sesi uzatıldı, ton ve tını düzenlendi.
 Both goal calls were edited for a sustained ‘o’ vowel, with timing, pitch
 and equalization changes. These are adaptations of the credited recordings.
+
+Kaos Arena | Oynanış tanıtımı
+Maç ve saha sesleri oyun içi kayıtlardan alınmıştır.
+Tanıtım için OpenAI Sound ile sözsüz bir müzik üretildi.
+Müzik 40 saniyeye kısaltıldı ve oyun sesleriyle miksajı yapıldı.
