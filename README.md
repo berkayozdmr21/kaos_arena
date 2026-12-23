@@ -2,6 +2,16 @@
 
 Dört kaleli futbol oyunu. Her oyuncu kendi kalesini korur. Üç gol yiyen elenir ve son kalan kazanır. Maçı lobi kurucusunun bilgisayarı yönetir. Kurucu ayrıldığında maç sona erer.
 
+## Oynanış
+
+[![Sahil ve Uçuş sahalarında kayarak müdahale, şut ve gol sevinci. Sesli videoyu açmak için tıklayın.](docs/previews/KaosArena-Oynanis.webp)](https://raw.githubusercontent.com/berkayozdmr21/kaos_arena/main/docs/previews/KaosArena-Mudahale-ve-Gol.mp4)
+
+**[Sesli oynanış videosunu izle](https://raw.githubusercontent.com/berkayozdmr21/kaos_arena/main/docs/previews/KaosArena-Mudahale-ve-Gol.mp4)** · 12 saniye · [MP4 dosyası](docs/previews/KaosArena-Mudahale-ve-Gol.mp4)
+
+İki test maçından kesitlerde Ada Sahil’de, Atlas Uçuş’ta gol atıyor. Kayarak müdahale anındaki tepkileri ve gol sevinçlerini duymak için sesli videoyu açın.
+
+Ada’nın gol sevincini [Aimee Smith](https://opengameart.org/content/announcer-voice-pack-sports-female) seslendirdi. Kayıt [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) kapsamında düzenlendi. [Tüm seslendirmeler ve lisanslar](docs/previews/Oynanis-Ses-Kaynaklari.txt)
+
 ## Oyunu açma
 
 1. Bu dalın kök klasörünü Unity **2022.3.21f1** ile açın.

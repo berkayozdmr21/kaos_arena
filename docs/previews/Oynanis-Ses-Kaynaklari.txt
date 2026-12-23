@@ -1,0 +1,40 @@
+KAOS ARENA  |  Seslendirme ve lisanslar / Voice credits
+
+Goal0.wav, Goal1.wav
+Jeffrey M. Smith — Kenney Vleugels / Kenney, Voiceover Pack #1
+https://opengameart.org/content/voiceover-pack-40-lines
+CC0 1.0   https://creativecommons.org/publicdomain/zero/1.0/
+“Go!” ve “Fire in the hole!” kayıtlarından kesilen sesler birleştirildi.
+The goal call was spliced from Male/go.ogg and the final vowel and
+consonant of Male/war_fire_in_the_hole.ogg. Two timing variations.
+
+Goal2.wav, Goal3.wav
+Voice recorded and performed by Aimee Smith (https://www.aimeesmithva.com/).
+Announcer Voice Pack (Sports, Female), published by WinterWalrus.
+https://opengameart.org/content/announcer-voice-pack-sports-female
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Sports/football/goal.wav kaydı kırpıldı ve iki farklı uzunlukta düzenlendi.
+Changes to Sports/football/goal.wav include trimming, time stretching,
+a small pitch adjustment on one take, filtering, gain and format conversion.
+
+Hurt0.wav, Hurt1.wav
+thebardofblasphemy — grunts of male death and pain
+https://opengameart.org/content/grunts-male-death-and-pain
+CC0 1.0   https://creativecommons.org/publicdomain/zero/1.0/
+
+Hurt2.wav, Hurt3.wav
+Nocturnal_Vanguard / AuraVoice — Female Hurt Grunts & Groans
+https://opengameart.org/content/female-hurt-grunts-groans
+CC0 1.0   https://creativecommons.org/publicdomain/zero/1.0/
+
+Düşme sesleri orijinal kayıtlardan ayrı ayrı kesildi. Tüm seslerin
+seviyeleri dengelendi ve dosyalar 24 kHz mono PCM16 biçimine çevrildi.
+The hurt clips use separate excerpts. All clips were filtered, faded,
+levelled and converted to mono 24 kHz PCM16. The game varies playback
+pitch by player. Please keep the voice credits with distributed copies.
+
+Gol tezahüratlarının Türkçe telaffuza yaklaşması için her iki sanatçının
+kayıtlarında ünlü geçişi kısaltıldı, ‘o’ sesi uzatıldı, ton ve tını düzenlendi.
+Both goal calls were edited for a sustained ‘o’ vowel, with timing, pitch
+and equalization changes. These are adaptations of the credited recordings.
